@@ -87,7 +87,7 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 </head>
 <body>
 <header>
-  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h1>Visitas a agencias</h1><button class="sync" id="sync" style="min-height:32px;padding:2px 8px;border:0;background:transparent">Cargando…</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h1>Visitas a agencias</h1><span style="display:flex;gap:6px;align-items:center"><button class="sync" id="sync" style="min-height:32px;padding:2px 8px;border:0;background:transparent">Cargando…</button><button id="salir" style="min-height:36px;padding:4px 12px;font-size:14px" hidden>Salir</button></span></div>
   <p class="sub" id="hsub">Hoja de ruta a pie</p>
   <label class="vendbar" id="vendbar" hidden>Viendo a<select id="vend" aria-label="Vendedor"></select></label>
   <div class="daybar" id="daybar"><button id="prev" aria-label="Día anterior">‹</button><select id="day" aria-label="Día del recorrido"></select><button id="next" aria-label="Día siguiente">›</button></div>
@@ -350,7 +350,7 @@ function renderParte(){
 function render(){
   const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
-  pendingRender=false;fillDays();syncLabel();
+  pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;
   $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?'Hoja de ruta a pie':view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
   for(const v of ['ruta','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));
@@ -423,8 +423,10 @@ $('savep').onclick=()=>{const r=buildReport();if(!r.t)return;send('guardarParte'
 $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=true;$('lerr').hidden=true;
   try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';load()}
   catch(err){$('lerr').hidden=false;$('lerr').textContent=err.auth?'Email o contraseña incorrectos':'Sin conexión, probá de nuevo'}finally{bt.disabled=false}};
-$('logout').onclick=()=>{if($('logout').dataset.sure!=='1'){$('logout').dataset.sure='1';$('logout').textContent='¿Seguro? Tocá de nuevo';return}
-  SES=null;LS.set('visitas.sesion',null);LS.set('visitas.cache',null);location.reload()};
+function salir(b){
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=Q.length?'Hay '+Q.length+' cambios sin subir. ¿Salir igual?':'¿Salir? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent=b.id==='salir'?'Salir':'Cerrar sesión'},4000);return}
+  SES=null;Q=[];for(const k of ['visitas.sesion','visitas.cache','visitas.cola','visitas.vend','visitas.dia'])LS.set(k,null);location.reload()}
+$('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir'));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
