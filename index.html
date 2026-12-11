@@ -89,6 +89,10 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 #lmap{position:absolute;inset:0;z-index:0}.fig{height:300px}
 .pin{width:28px;height:28px;border-radius:50%;color:#fff;font:800 13px/24px Overpass,system-ui,sans-serif;text-align:center;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .leaflet-popup-content{font:14px/1.4 Overpass,system-ui,sans-serif}
+.mbox{width:min(460px,100%);background:var(--card);border-radius:16px;padding:20px;max-height:90vh;overflow:auto}.mbox .row button{flex:1;justify-content:center}
+.jb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:14px 0 4px}.jb.need{border-color:var(--route);background:light-dark(#fdeef6,#3a1428)}.jb b{font-size:17px}
+button:disabled{opacity:.55;cursor:not-allowed}.on-h{background:#2f5f8a;border-color:#2f5f8a;color:#fff}.stop.h{border-color:#2f5f8a;background:light-dark(#e6eef6,#14283a)}.h .num{background:#2f5f8a}.stop.hp{border-color:#2f5f8a;border-style:dashed}
+.ho label.f input,.ho label.f select,.ho label.f textarea{display:block;width:100%;margin-top:4px}.ho label.f input,.ho label.f select{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}.ho textarea{min-height:70px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -103,11 +107,15 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 <main>
   <p class="aviso" id="err" hidden></p>
   <section id="v-ruta">
+    <div id="jbar"></div>
+    <div id="hobox" hidden></div>
+    <div id="rutabox">
     <div class="prog"><b id="pnum">0/0</b><div class="bar"><i id="pbar" style="width:0"></i></div></div>
     <p class="sub" id="dayinfo"></p>
     <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg><div id="lmap" hidden></div></div>
     <div id="aviso"></div>
-    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="close">Cerrar el día</button><button id="gosearch">Buscar agencia</button></div>
+    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="gosearch">Buscar agencia</button></div>
+    </div>
     <ol class="stops" id="stops"></ol>
   </section>
   <section id="v-buscar" hidden>
@@ -154,6 +162,7 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 </main>
 <nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="buscar" aria-current="false">Buscar</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
 <div class="toast" id="toast" role="status"></div>
+<div id="modal" class="login" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle" style="margin-top:0"></h2><p class="sub" id="mtext"></p><div id="mbody"></div></div></div>
 <div id="login" class="login" hidden><form id="lform"><h1>Visitas a agencias</h1><p class="sub">Ingresá con el usuario que te dieron. Queda guardado en este dispositivo.</p>
 <label class="f">Email<input id="lmail" type="email" autocomplete="username" required></label>
 <label class="f">Contraseña<input id="lpass" type="password" autocomplete="current-password" required></label>
@@ -184,10 +193,13 @@ async function api(path,opt={}){const t=await token();const r=await fetch(CFG.ur
 async function all(table,order){let out=[],from=0;for(;;){const l=await api(table+'?select=*&order='+order+'&limit=1000&offset='+from);out=out.concat(l);if(l.length<1000)return out;from+=1000}}
 const vendOf=id=>(RBY[id]&&RBY[id].vend)||VEND||null;
 const OPS={
-  guardarVisita:(id,n,s,at,u)=>api('visitas?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,agencia:n,estado:s==='v'?'Visitada':s==='x'?'No se pudo':'',fecha_hora:s?at:'',actualizado:u,vendedor:vendOf(id),usuario:SES&&SES.email})}),
+  guardarVisita:(id,n,s,at,u)=>api('visitas?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,agencia:n,estado:S2E[s]||'',fecha_hora:s?at:'',actualizado:u,vendedor:vendOf(id),usuario:SES&&SES.email})}),
   agregarNota:(nid,id,n,d,t,x)=>api('notas?on_conflict=nid',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({nid,id,agencia:n,fecha:d,hora:t,nota:x,vendedor:vendOf(id),usuario:SES&&SES.email})}),
   borrarNota:nid=>api('notas?nid=eq.'+encodeURIComponent(nid),{method:'DELETE',headers:{Prefer:'return=minimal'}}),
   guardarParte:(fecha,recorrido,texto,vend)=>api('partes?on_conflict=vendedor,fecha,recorrido',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({fecha,recorrido,texto,vendedor:vend||VEND,usuario:SES&&SES.email,guardado:new Date().toISOString()})}),
+  abrirDia:(vend,fecha,hora)=>api('jornadas?on_conflict=vendedor,fecha',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({vendedor:vend,fecha,apertura:hora,cierre:null,estado:'abierta',usuario:SES&&SES.email})}),
+  reabrirDia:(vend,fecha)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:null,estado:'abierta'})}),
+  cerrarDia:(vend,fecha,hora)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:hora,estado:'cerrada'})}),
   editarAgencia:(id,p)=>api('agencias?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})
 };
 function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$('lerr').hidden=!msg}
@@ -198,7 +210,7 @@ let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan 
 let cur=0,view='ruta',filt='all',open={},mov={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
-  RAW=raw;PERF=raw.perf||[];PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
+  RAW=raw;PERF=raw.perf||[];JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
   const uid=SES&&(SES.uid||jwtSub(SES.at));ME=PERF.find(p=>p.user_id===uid)||null;ADMIN=!!ME&&ME.rol==='admin';
   VENDS=[...new Set([...PERF.filter(p=>p.codigo).map(p=>p.codigo),...RAW.ags.map(a=>a.vend).filter(Boolean)])].sort();
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
@@ -214,16 +226,24 @@ function refilter(){
   byDay={};AG.forEach(a=>(byDay[dayKey(a)]??=[]).push(a));Object.values(byDay).forEach(l=>l.sort((a,b)=>(a.baja-b.baja)||(a.o-b.o)));
   D.dias=D.dias.filter(d=>byDay[dayKey(d)]);
   if(!loaded&&D.dias.length){loaded=true;const k=LS.get('visitas.dia','');const i=D.dias.findIndex(d=>dayKey(d)===k);
-    if(i>=0)cur=i;else{const j=D.dias.findIndex(d=>act(byDay[dayKey(d)]).some(a=>st(a.id).st!=='v'));cur=j<0?0:j}}
+    if(i>=0)cur=i;else{const j=D.dias.findIndex(d=>act(byDay[dayKey(d)]).some(a=>!marked(a.id)));cur=j<0?0:j}}
   cur=Math.min(cur,Math.max(0,D.dias.length-1));
   const vs=$('vend');vs.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');vs.value=VEND||'';
   $('navequipo').hidden=!ADMIN;
 }
 const act=l=>(l||[]).filter(a=>!a.baja);
+const E2S={'Visitada':'v','No se pudo':'x','Home office pendiente':'hp','Home office':'h'},S2E={v:'Visitada',x:'No se pudo',hp:'Home office pendiente',h:'Home office'};
+const done=id=>{const s=st(id).st;return s==='v'||s==='h'};
+const marked=id=>['v','x','h'].includes(st(id).st);
+let JOR=[],ho=false;
+const jor=()=>JOR.find(j=>j.vendedor===VEND&&j.fecha===today())||null;
+const canMark=()=>ADMIN||(jor()&&jor().estado==='abierta');
 const st=id=>S[id]||{st:'',at:'',u:0,notes:[]};
 function applyLocal(op){
   const [f,a]=[op.f,op.a];
   if(f==='guardarParte')return;
+  if(f==='abrirDia'){JOR=JOR.filter(j=>!(j.vendedor===a[0]&&j.fecha===a[1]));JOR.unshift({vendedor:a[0],fecha:a[1],apertura:a[2],cierre:null,estado:'abierta'});if(RAW)RAW.jor=JOR;return}
+  if(f==='reabrirDia'||f==='cerrarDia'){const j=JOR.find(j=>j.vendedor===a[0]&&j.fecha===a[1]);if(j){j.estado=f==='cerrarDia'?'cerrada':'abierta';j.cierre=f==='cerrarDia'?a[2]:null}return}
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
     if('domicilio' in p)ag.d=p.domicilio||'';if('localidad' in p)ag.l=p.localidad||'';if('lat' in p)ag.lat=p.lat;if('lng' in p)ag.lng=p.lng;
     if('activa' in p)ag.baja=!p.activa;if('baja_motivo' in p)ag.bm=p.baja_motivo||'';if('baja_fecha' in p)ag.bf=p.baja_fecha||'';
@@ -248,12 +268,12 @@ async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
   try{
-    const [perf,dias,ags,vis,notas,partes]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc')]);
-    const raw={perf,partes,
+    const [perf,dias,ags,vis,notas,partes,jor]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []})]);
+    const raw={perf,partes,jor,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||''})),
       ags:ags.map(a=>({id:a.id,sem:a.semana||'',dia:a.dia||'',o:a.orden,n:a.nombre,d:a.domicilio||'',l:a.localidad||'',b:a.barrio||'',e:a.email||'',m:a.metros,t:a.tramo||'',lat:a.lat,lng:a.lng,sd:!!a.sin_direccion,
         vend:a.vendedor||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''})),
-      vis:Object.fromEntries(vis.map(v=>[v.id,{st:v.estado==='Visitada'?'v':v.estado==='No se pudo'?'x':'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
+      vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
       notas:{}};
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
     LS.set('visitas.cache',raw);setData(raw);
@@ -269,7 +289,7 @@ const mapsLink=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURICo
 
 function card(a,num,showDay){
   const r=st(a.id),o=open[a.id];
-  const cls=a.baja?'baja':r.st==='v'?'v':r.st==='x'?'x':'';
+  const cls=a.baja?'baja':['v','x','h','hp'].includes(r.st)?r.st:'';const lock=!ADMIN&&marked(a.id),noOpen=!canMark();
   const loc=esc(a.l||'')+(a.b?' ('+esc(a.b)+')':'');
   let leg='';if(!showDay&&a.m&&a.o>1)leg=`<p class="leg">${a.m>=1000?(a.m/1000).toFixed(1).replace('.',',')+' km':a.m+' m'} desde la anterior${a.t==='Conviene transporte'?' · conviene transporte':''}</p>`;
   const tag=showDay?(a.sd?'<span class="tag">Sin dirección cargada</span>':`<span class="tag">${esc(short(a))}</span>`):'';
@@ -288,10 +308,12 @@ function card(a,num,showDay){
   return `<li class="stop ${cls}" data-card="${esc(a.id)}"><div class="num">${num??'·'}</div><div>
   <h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${leg}${daTxt}
   <div class="acts">
-   <button data-act="v" data-id="${esc(a.id)}" class="${r.st==='v'?'on-v':''}" aria-pressed="${r.st==='v'}">${r.st==='v'?'✓ Visitada '+esc(r.at.slice(11)):'Marcar visitada'}</button>
-   <button data-act="x" data-id="${esc(a.id)}" class="${r.st==='x'?'on-x':''}" aria-pressed="${r.st==='x'}">${r.st==='x'?'No se pudo':'No pude'}</button>
+   ${r.st==='h'?`<button class="on-h" data-act="h" data-id="${esc(a.id)}" ${lock?'disabled':''}>✓ Home office ${esc(r.at.slice(11))}</button>`:r.st==='hp'?`<span class="tag">En la lista de home office</span>`:`
+   <button data-act="v" data-id="${esc(a.id)}" class="${r.st==='v'?'on-v':''}" aria-pressed="${r.st==='v'}" ${lock||(noOpen&&!r.st)?'disabled':''}>${r.st==='v'?'✓ Visitada '+esc(r.at.slice(11)):'Marcar visitada'}</button>
+   <button data-act="x" data-id="${esc(a.id)}" class="${r.st==='x'?'on-x':''}" aria-pressed="${r.st==='x'}" ${lock||(noOpen&&!r.st)?'disabled':''}>${r.st==='x'?'No se pudo':'No pude'}</button>`}
    <button data-act="n" data-id="${esc(a.id)}" aria-expanded="${!!o}">Notas${r.notes&&r.notes.length?' ('+r.notes.length+')':''}</button>
    <a class="btn" href="${esc(mapsLink(a))}" target="_blank" rel="noopener">Cómo llegar</a>
+   ${!r.st&&!a.baja?`<button data-act="hoadd" data-id="${esc(a.id)}">Pasar a home office</button>`:r.st==='hp'?`<button data-act="hodel" data-id="${esc(a.id)}">Quitar de home office</button>`:''}
    ${showDay&&a.sem&&!a.sd?`<button class="primary" data-act="ver" data-id="${esc(a.id)}">Ver su recorrido (${esc(short(a))})</button>`:''}
    <button data-act="mov" data-id="${esc(a.id)}" aria-expanded="${!!mov[a.id]}">Ya no está acá</button>
   </div>${mv}
@@ -311,7 +333,7 @@ function drawLeaflet(list){
   LG.clearLayers();if(!pts.length){LM.setView([-34.7,-58.4],10);return}
   const seen={};const ll=pts.map(a=>{const k=a.lat.toFixed(5)+','+a.lng.toFixed(5),n=seen[k]=(seen[k]||0)+1;return n>1?[a.lat+Math.sin(n*2.1)*0.00012*n,a.lng+Math.cos(n*2.1)*0.00012*n]:[a.lat,a.lng]});
   L.polyline(ll,{color:'#d6127e',weight:4,dashArray:'8 6',opacity:.85}).addTo(LG);
-  pts.forEach((a,i)=>{const r=st(a.id).st,c=r==='v'?'#1d6b45':r==='x'?'#8a3b12':'#d6127e';
+  pts.forEach((a,i)=>{const r=st(a.id).st,c=r==='v'?'#1d6b45':r==='x'?'#8a3b12':r==='h'?'#2f5f8a':'#d6127e';
     const m=L.marker(ll[i],{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${c}">${esc(a.o)}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}).addTo(LG);
     m.bindPopup(`<b>${esc(a.o)}. ${esc(a.n)}</b><br>${esc(a.d)} · ${esc(a.l)}`)});
   LM.invalidateSize();const key=pts.map(a=>a.id).join();if(key!==LK){LK=key;LM.fitBounds(L.latLngBounds(ll).pad(0.15),{maxZoom:17})}
@@ -330,17 +352,39 @@ function drawMap(list){
     for(const p of xy){p[0]=Math.max(16,Math.min(W-16,p[0]));p[1]=Math.max(16,Math.min(H-16,p[1]))}}
   let g='';for(let i=1;i<8;i++)g+=`<path d="M0 ${H*i/8} Q ${W/2} ${H*i/8+(i%2?14:-14)} ${W} ${H*i/8}" stroke="var(--brown)" stroke-opacity=".18" fill="none"/>`;
   const line=xy.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  const dots=xy.map(([x,y,a])=>{const r=st(a.id).st,f=r==='v'?'var(--ok)':r==='x'?'var(--no)':'var(--route)';return `<g><circle cx="${x}" cy="${y}" r="12" fill="${f}" stroke="var(--bg)" stroke-width="2.5"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${esc(a.o)}</text></g>`}).join('');
+  const dots=xy.map(([x,y,a])=>{const r=st(a.id).st,f=r==='v'?'var(--ok)':r==='x'?'var(--no)':r==='h'?'#2f5f8a':'var(--route)';return `<g><circle cx="${x}" cy="${y}" r="12" fill="${f}" stroke="var(--bg)" stroke-width="2.5"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${esc(a.o)}</text></g>`}).join('');
   s.innerHTML=g+`<polyline points="${line}" fill="none" stroke="var(--route)" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>`+dots;
 }
 
 function fillDays(){
-  const opts=D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>st(a.id).st==='v').length;return `<option value="${i}">${esc(short(d))} · ${esc(d.zona)} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
-  const a=$('day'),b=$('pday'),pv=b.value;a.innerHTML=opts;a.value=cur;b.innerHTML=opts;b.value=pv||cur;
+  const hoN=ALL.filter(a=>st(a.id).st==='hp').length;const opts=`<option value="ho">Home office (${hoN} en la lista)</option>`+D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>done(a.id)).length;return `<option value="${i}">${esc(short(d))} · ${esc(d.zona)} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
+  const a=$('day'),b=$('pday'),pv=b.value;a.innerHTML=opts;a.value=ho?'ho':cur;b.innerHTML=opts.replace(/^<option value="ho">.*?<\/option>/,'');b.value=pv||cur;
 }
+function renderJornada(){
+  const j=jor(),el=$('jbar');const hm=s=>s?esc(s):'';
+  if(ADMIN){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
+  if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b><br><small>Queda registrada la hora de apertura.</small></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
+  else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span>Día abierto a las <b>${hm(j.apertura)}</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
+  else el.innerHTML=`<div class="jb"><span>Día cerrado: <b>${hm(j.apertura)}</b> a <b>${hm(j.cierre)}</b></span><span style="display:flex;gap:6px"><button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`;
+}
+function renderHO(){
+  const pend=ALL.filter(a=>st(a.id).st==='hp'),hechas=ALL.filter(a=>st(a.id).st==='h'&&st(a.id).at.slice(0,10)===today());
+  $('hobox').innerHTML=`<h2>Home office</h2><p class="sub">Agencias de cualquier routing para trabajar a distancia. Para marcar cada una como hecha hay que completar la nota.${pend.length?'':' Todavía no agregaste ninguna: buscala y tocá "Pasar a home office".'}</p>`;
+  $('stops').innerHTML=pend.map(a=>hoCard(a)).join('')+(hechas.length?`<li><h2>Hechas hoy</h2></li>`+hechas.map(a=>card(a,null,true)).join(''):'');
+}
+function hoCard(a){const id=esc(a.id),dis=canMark()?'':'disabled';
+  return `<li class="stop hp ho" data-card="${id}"><div class="num">·</div><div><h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${esc(a.l||'')} ${a.sem?'<span class="tag">'+esc(short(a))+'</span>':''}</p>${a.e?`<p class="leg">${esc(a.e)}</p>`:''}
+   <label class="f">Medio<select data-hm="${id}"><option>Teléfono</option><option>WhatsApp</option><option>Email</option><option>Videollamada</option></select></label>
+   <label class="f">Con quién hablé *<input data-hq="${id}" placeholder="Nombre y cargo" value="${esc((draft['q'+a.id])||'')}"></label>
+   <label class="f">Qué me dijeron *<textarea data-hd="${id}" placeholder="Lo que respondió la agencia">${esc((draft['d'+a.id])||'')}</textarea></label>
+   <label class="f">Otros datos útiles<textarea data-ho="${id}" placeholder="Próximos pasos, interés, horarios…">${esc((draft['o'+a.id])||'')}</textarea></label>
+   <div class="acts"><button class="primary" data-act="hodone" data-id="${id}" ${dis}>Guardar y marcar hecha</button><button data-act="hodel" data-id="${id}">Quitar de la lista</button></div>
+   ${dis?'<p class="hint">Primero abrí el día.</p>':''}</div></li>`}
 function renderRuta(){
+  renderJornada();$('hobox').hidden=!ho;$('rutabox').hidden=ho;
+  if(ho){renderHO();return}
   const d=D.dias[cur];if(!d){$('stops').innerHTML='<li class="hint">Cargando agencias…</li>';return}
-  const full=byDay[dayKey(d)],l=act(full),v=l.filter(a=>st(a.id).st==='v').length;
+  const full=byDay[dayKey(d)],l=act(full),v=l.filter(a=>done(a.id)).length;
   $('pnum').textContent=v+'/'+l.length;$('pbar').style.width=(l.length?100*v/l.length:0)+'%';
   $('dayinfo').textContent=d.loc+(d.km!=null?' · '+String(d.km).replace('.',',')+' km a pie aprox.':'');
   $('aviso').innerHTML=d.aviso?`<p class="aviso">${esc(d.aviso)}</p>`:'';
@@ -350,7 +394,7 @@ function renderRuta(){
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function renderBuscar(){
   const q=norm($('q').value.trim());
-  const l=ALL.filter(a=>{const r=st(a.id).st;if(filt==='pend'&&r==='v')return false;if(filt==='v'&&r!=='v')return false;if(filt==='sd'&&!a.sd)return false;
+  const l=ALL.filter(a=>{const r=st(a.id).st;if(filt==='pend'&&(r==='v'||r==='h'))return false;if(filt==='v'&&!(r==='v'||r==='h'))return false;if(filt==='sd'&&!a.sd)return false;
     return !q||norm([a.n,a.d,a.l,a.b].join(' ')).includes(q)});
   $('qcount').textContent=l.length+' agencias'+(l.length>60?' (mostrando 60, afiná la búsqueda)':'');
   $('results').innerHTML=l.slice(0,60).map(a=>card(a,null,true)).join('');
@@ -358,24 +402,26 @@ function renderBuscar(){
 function buildReport(){
   const date=$('pdate').value||today(),d=D.dias[+$('pday').value||0];if(!d)return {t:'',vis:0,l:0,pend:0,visR:0,ruta:''};
   const l=act(byDay[dayKey(d)]),inRoute=new Set(l.map(a=>a.id));
-  const vis=ALL.filter(a=>{const r=st(a.id);return r.st==='v'&&r.at.slice(0,10)===date}).sort((a,b)=>st(a.id).at.localeCompare(st(b.id).at));
-  const visR=vis.filter(a=>inRoute.has(a.id)),visF=vis.filter(a=>!inRoute.has(a.id));
-  const pend=l.filter(a=>st(a.id).st!=='v');
+  const vis=ALL.filter(a=>{const r=st(a.id);return (r.st==='v'||r.st==='h')&&r.at.slice(0,10)===date}).sort((a,b)=>st(a.id).at.localeCompare(st(b.id).at));
+  const visH=vis.filter(a=>st(a.id).st==='h'),visR=vis.filter(a=>inRoute.has(a.id)&&st(a.id).st==='v'),visF=vis.filter(a=>!inRoute.has(a.id)&&st(a.id).st==='v');
+  const pend=l.filter(a=>!done(a.id));
   const nl=a=>(st(a.id).notes||[]).filter(n=>n.d===date).map(n=>'   Nota ('+n.t+'): '+n.x.replace(/\n/g,'\n   ')).join('\n');
   const addr=a=>(a.d?a.d+', ':'')+(a.l||'')+(a.b?' ('+a.b+')':'');
-  const line=(a,i)=>{const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+' — '+addr(a)+(r.st==='v'?' — '+r.at.slice(11):r.st==='x'?' — no se pudo':'')+(n?'\n'+n:'')};
+  const line=(a,i)=>{const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+' — '+addr(a)+(r.st==='v'||r.st==='h'?' — '+r.at.slice(11):r.st==='x'?' — no se pudo':'')+(n?'\n'+n:'')};
   const ruta=d.sem+', '+d.dia+' ('+d.zona+')';
   let t='PARTE DE VISITAS\n'+fmtDate(date)+'\nRecorrido: '+d.sem+', '+d.dia+' ('+d.zona+': '+d.loc+')\n';
   if(VEND)t+='Vendedor: '+VEND+'\n';
-  t+='Visitadas del recorrido: '+visR.length+' de '+l.length+(visF.length?' · fuera de recorrido: '+visF.length:'')+'\n';
+  {const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
+  const inR=l.filter(a=>done(a.id)&&vis.includes(a)).length;t+='Hechas del recorrido: '+inR+' de '+l.length+(visF.length?' · fuera de recorrido: '+visF.length:'')+'\n';
   t+='\nVISITADAS\n'+(visR.length?visR.map(line).join('\n'):'Ninguna')+'\n';
+  if(visH.length)t+='\nHOME OFFICE\n'+visH.map(line).join('\n')+'\n';
   if(visF.length)t+='\nFUERA DEL RECORRIDO\n'+visF.map(line).join('\n')+'\n';
   t+='\nSIN VISITAR\n'+(pend.length?pend.map(line).join('\n'):'Ninguna, recorrido completo')+'\n';
   const bajas=ALL.filter(a=>a.baja&&a.bf===date);
   if(bajas.length)t+='\nDADAS DE BAJA\n'+bajas.map((a,i)=>(i+1)+'. '+a.n+' — '+addr(a)+(a.bm?' — '+a.bm:'')).join('\n')+'\n';
   const other=ALL.filter(a=>!vis.includes(a)&&!pend.includes(a)&&!bajas.includes(a)&&(st(a.id).notes||[]).some(n=>n.d===date));
   if(other.length)t+='\nOTRAS NOTAS DEL DÍA\n'+other.map((a,i)=>(i+1)+'. '+a.n+'\n'+nl(a)).join('\n')+'\n';
-  return {t,vis:vis.length,l:l.length,pend:pend.length,visR:visR.length,ruta,date,vend:VEND};
+  return {t,vis:vis.length,l:l.length,pend:pend.length,visR:l.filter(a=>done(a.id)&&vis.includes(a)).length,ruta,date,vend:VEND};
 }
 let dlUrl='';
 function renderParte(){
@@ -388,7 +434,7 @@ function renderParte(){
   $('dl').href=dlUrl;$('dl').download='parte-visitas-'+r.date+'.txt';
 }
 function render(){
-  const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,#v-equipo input,#v-equipo select')){pendingRender=true;return}
+  const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,.ho input,.ho textarea,.ho select,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
   pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;
   $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?'Hoja de ruta a pie':view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
@@ -398,10 +444,10 @@ function render(){
 }
 function renderEquipo(){
   if(!$('edate').value)$('edate').value=today();const date=$('edate').value;
-  const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=st(a.id);if(r.at.slice(0,10)===date){if(r.st==='v')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
-    const tot=act(ags).filter(a=>!a.sd),done=tot.filter(a=>st(a.id).st==='v').length,pt=PARTES.some(p=>p.vendedor===v&&p.fecha===date),u=PERF.filter(p=>p.codigo===v).map(p=>p.email).join(', ');
-    return `<tr><td><b>${esc(v)}</b><br><small>${esc(u)}</small></td><td class="n">${vi}</td><td class="n">${x}</td><td class="n">${n}</td><td>${pt?'Sí':'No'}</td><td class="n">${done}/${tot.length}</td></tr>`}).join('');
-  $('eres').innerHTML=`<thead><tr><th>Vendedor</th><th class="n">Visitadas</th><th class="n">No se pudo</th><th class="n">Notas</th><th>Parte</th><th class="n">Avance total</th></tr></thead><tbody>${rows||'<tr><td colspan="6">Todavía no hay vendedores con código.</td></tr>'}</tbody>`;
+  const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=st(a.id);if(r.at.slice(0,10)===date){if(r.st==='v'||r.st==='h')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
+    const tot=act(ags).filter(a=>!a.sd),hechas=tot.filter(a=>done(a.id)).length,pt=PARTES.some(p=>p.vendedor===v&&p.fecha===date),u=PERF.filter(p=>p.codigo===v).map(p=>p.email).join(', ');
+    return `<tr><td><b>${esc(v)}</b><br><small>${esc(u)}</small></td><td class="n">${vi}</td><td class="n">${x}</td><td class="n">${n}</td><td>${pt?'Sí':'No'}</td><td>${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).apertura||'-')} a ${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).cierre||'-')}</td><td class="n">${hechas}/${tot.length}</td></tr>`}).join('');
+  $('eres').innerHTML=`<thead><tr><th>Vendedor</th><th class="n">Visitadas</th><th class="n">No se pudo</th><th class="n">Notas</th><th>Parte</th><th>Día</th><th class="n">Avance total</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Todavía no hay vendedores con código.</td></tr>'}</tbody>`;
   const ps=PARTES.filter(p=>p.fecha===date);
   $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
   const ch=RAW.ags.filter(a=>a.baja||a.da).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
@@ -409,7 +455,7 @@ function renderEquipo(){
   $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
   adminInit();
 }
-function setDay(i){if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
+function setDay(i){ho=false;if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
 
 // Dictado con el reconocimiento de voz del navegador (Chrome/Android). Si no está, se usa el micrófono del teclado.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let micOk=true,rec=null,recId=null;
@@ -426,8 +472,19 @@ function markMic(){document.querySelectorAll('.mic').forEach(m=>{const on=m.data
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=BY[id],r=st(id),act=b.dataset.act;if(!a)return;
-  if(act==='v'||act==='x'){const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
-    if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():'Anotá el motivo si querés')}}
+  if(act==='v'||act==='x'||act==='h'){
+    if(!ADMIN){if(marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}if(!canMark()){toast('Primero abrí el día');return}
+      if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Confirmás? No se puede cambiar';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';render()}},4000);return}}
+    const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
+    if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?'Anotá el motivo si querés':'Marcada')}
+    if(!on&&!ADMIN)checkFin()}
+  else if(act==='hoadd'){send('guardarVisita',[id,a.n,'hp','',Date.now()]);toast('Agregada a home office')}
+  else if(act==='hodel'){if(st(id).st!=='hp')return;send('guardarVisita',[id,a.n,'','',Date.now()]);toast('Quitada de home office')}
+  else if(act==='hodone'){if(!canMark()){toast('Primero abrí el día');return}
+    const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const medio=q('hm').value,quien=q('hq').value.trim(),dijo=q('hd').value.trim(),otros=q('ho').value.trim();
+    if(!quien||!dijo){toast('Completá con quién hablaste y qué te dijeron');(quien?q('hd'):q('hq')).focus();return}
+    b.blur();send('agregarNota',[Date.now().toString(36)+'h',id,a.n,today(),now(),'HOME OFFICE ('+medio+') — Habló con: '+quien+'. Le dijeron: '+dijo+(otros?'. Otros: '+otros:'')]);
+    send('guardarVisita',[id,a.n,'h',today()+' '+now(),Date.now()]);delete draft['q'+id];delete draft['d'+id];delete draft['o'+id];toast('Home office registrado')}
   else if(act==='n'){open[id]=!open[id];render()}
   else if(act==='save'){const x=(draft[id]||'').trim();if(!x){toast('La nota está vacía');return}if(rec&&recId===id)rec.stop();
     draft[id]='';b.blur();send('agregarNota',[Date.now().toString(36)+Math.random().toString(36).slice(2,6),id,a.n,today(),now(),x]);toast('Nota guardada')}
@@ -457,12 +514,31 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-uact
   catch(err){toast('No se pudo guardar: '+err.message)}finally{b.disabled=false}});
 $('vend').onchange=e=>{VEND=e.target.value;LS.set('visitas.vend',VEND);loaded=false;refilter();render()};
 $('edate').onchange=renderEquipo;
-document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.draft)draft[e.target.dataset.draft]=e.target.value});
+document.addEventListener('input',e=>{const ds=e.target.dataset||{};if(ds.draft)draft[ds.draft]=e.target.value;if(ds.hq)draft['q'+ds.hq]=e.target.value;if(ds.hd)draft['d'+ds.hd]=e.target.value;if(ds.ho)draft['o'+ds.ho]=e.target.value});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)render()},250));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;render();window.scrollTo(0,0)});
-$('prev').onclick=()=>setDay(cur-1);$('next').onclick=()=>setDay(cur+1);$('day').onchange=e=>setDay(+e.target.value);
+$('prev').onclick=()=>setDay(ho?cur:cur-1);$('next').onclick=()=>setDay(ho?cur:cur+1);$('day').onchange=e=>{if(e.target.value==='ho'){ho=true;render();window.scrollTo(0,0)}else setDay(+e.target.value)};
+function goParte(){$('pday').value=cur;$('pdate').value=today();view='parte';render();window.scrollTo(0,0)}
+function modal(title,text,body){$('mtitle').textContent=title;$('mtext').textContent=text;$('mbody').innerHTML=body;$('modal').hidden=false}
+const closeModal=()=>{$('modal').hidden=true};
+function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado a las '+now());goParte()}
+function checkFin(){if(ho)return;const d=D.dias[cur];if(!d)return;const l=act(byDay[dayKey(d)]);if(!l.length||!l.every(a=>marked(a.id)||st(a.id).st==='hp'))return;
+  const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>i!==cur&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
+  modal('Terminaste '+short(d),'¿Querés cerrar el día o seguir con otro routing?',`<div class="row"><button class="primary" data-m="cerrar">Cerrar el día</button><button data-m="otro">Seguir con otro routing</button></div>
+   <div id="motro" hidden><label class="f">Elegí el routing<select id="mdia" style="display:block;width:100%;min-height:44px;margin-top:4px">${hoOpt()}${otros.map(([x,i])=>`<option value="${i}">${esc(short(x))} · ${esc(x.zona)} (${act(byDay[dayKey(x)]).filter(a=>!marked(a.id)).length} pendientes)</option>`).join('')}</select></label>
+   <div class="row"><button class="primary" data-m="ir">Ir a ese routing</button></div></div>`)}
+const hoOpt=()=>{const n=ALL.filter(a=>st(a.id).st==='hp').length;return n?`<option value="ho">Home office (${n} en la lista)</option>`:''};
+$('modal').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target.id==='modal')closeModal();return}
+  const m=b.dataset.m;if(m==='cerrar')cerrarDia();else if(m==='otro'){$('motro').hidden=false}
+  else if(m==='ir'){const v=$('mdia').value;closeModal();if(v==='ho'){ho=true;render();window.scrollTo(0,0)}else if(v!=='')setDay(+v)}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b)return;const j=b.dataset.j;
+  if(j==='abrir'){send('abrirDia',[VEND,today(),now()]);toast('Día abierto a las '+now())}
+  else if(j==='reabrir'){send('reabrirDia',[VEND,today()]);toast('Día reabierto')}
+  else if(j==='parte')goParte();
+  else if(j==='cerrar'){modal('¿Cerrar el día?','Queda registrada la hora de cierre y se arma el parte. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
+    $('mbody').querySelector('[data-m="x"]').onclick=closeModal}});
 $('gosearch').onclick=()=>{view='buscar';render();window.scrollTo(0,0);setTimeout(()=>$('q').focus(),50)};
-$('close').onclick=()=>{$('pday').value=cur;$('pdate').value=today();view='parte';render();window.scrollTo(0,0)};
+
 $('pdate').onchange=renderParte;$('pday').onchange=renderParte;
 $('q').oninput=renderBuscar;
 $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;$('chips').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderBuscar()};
