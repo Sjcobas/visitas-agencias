@@ -732,19 +732,20 @@ async function readFile(file){
   if(/\.(csv|txt)$/i.test(file.name)){const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\ufffd'))t=new TextDecoder('windows-1252').decode(buf);return parseCSV(t.replace(/^\ufeff/,''))}
   const X=await loadXLSX();const wb=X.read(await file.arrayBuffer(),{type:'array'});
   const names=wb.SheetNames,rd=n=>X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
-  const pick=names.filter(n=>norm(n)==='ruteo').concat(names).find(n=>headerRow(rd(n))>=0)||names[0];
+  const full=n=>{const r=rd(n),i=headerRow(r);return i>=0&&(r[i]||[]).some(h=>COLS.d.includes(hk(h))||COLS.l.includes(hk(h)))};
+  const ord=names.filter(n=>['ruteo','agencias'].includes(norm(n).trim())).concat(names);const pick=ord.find(full)||ord.find(n=>headerRow(rd(n))>=0)||names[0];
   return X.utils.sheet_to_json(wb.Sheets[pick],{header:1,raw:true,defval:''});
 }
 const COLS={id:['id'],tel:['telefono','tel','tel.','celular','whatsapp','telefonos','telefono/celular'],n:['agencia','nombre de agencia','nombre','razon social','empresa'],d:['domicilio','direccion','calle'],l:['localidad','ciudad','partido','zona/localidad'],b:['barrio','barrio (caba)'],e:['email','mail','correo','e-mail'],
   sem:['semana'],dia:['dia'],o:['orden'],lat:['latitud','lat'],lng:['longitud','lng','lon'],zona:['zona']};
 const hk=h=>norm(h).replace(/[\u200b-\u200f\ufeff]/g,'').replace(/[^a-z0-9/ ().-]/g,' ').replace(/\s+/g,' ').trim();
-const isN=h=>{const k=hk(h);return COLS.n.includes(k)||/\bagencias?\b/.test(k)};
-function headerRow(rows){for(let i=0;i<Math.min(rows.length,30);i++)if((rows[i]||[]).some(isN))return i;return -1}
+const isN=h=>{const k=hk(h);return COLS.n.includes(k)||k.length<=25&&/\bagencias?\b/.test(k)};
+function headerRow(rows){for(let i=0;i<Math.min(rows.length,30);i++){const r=rows[i]||[];if(r.some(isN)&&r.some(h=>COLS.d.includes(hk(h))||COLS.l.includes(hk(h))))return i}for(let i=0;i<Math.min(rows.length,30);i++)if((rows[i]||[]).some(isN))return i;return -1}
 function mapRows(rows,tel){
   let hi=headerRow(rows);if(hi<0){const first=(rows.find(r=>r.some(x=>String(x).trim()))||[]).filter(x=>String(x).trim()).slice(0,10).join(', ');
     throw new Error('No encontré la columna "Agencia" (o "Nombre") en el archivo.'+(first?' Encabezados que leí: '+first:' El archivo parece vacío.'))}
   const H=rows[hi].map(hk),ix={};for(const [k,names] of Object.entries(COLS))ix[k]=H.findIndex(h=>names.includes(h));
-  if(ix.n<0)ix.n=rows[hi].findIndex(isN);ix.virt=H.findIndex(h=>/virtual|home ?office|remot/.test(h));
+  if(ix.n<0)ix.n=rows[hi].findIndex(isN);ix.virt=H.findIndex(h=>/virtual|home ?office|remot/.test(h));if(ix.virt<0)ix.virt=H.findIndex((h,j)=>!h&&rows.slice(hi+1).some(r=>/^(virtual|home ?office)$/.test(norm(r[j]).trim())));
   if(ix.d<0&&!tel)throw new Error('No encontré la columna "Domicilio" (o "Dirección").');
   const g=(r,k)=>ix[k]>=0?String(r[ix[k]]??'').trim():'';
   return rows.slice(hi+1).map(r=>({n:g(r,'n'),d:g(r,'d'),l:g(r,'l'),b:g(r,'b'),e:g(r,'e'),sem:g(r,'sem'),dia:g(r,'dia'),o:+g(r,'o')||0,lat:parseFloat(g(r,'lat').replace(',','.')),lng:parseFloat(g(r,'lng').replace(',','.')),zona:g(r,'zona'),tel:g(r,'tel'),id:g(r,'id'),virt:/^(si|s|x|1|true|verdadero|virtual|yes|ok|home ?office|remot[ao]?)$/.test(norm(g(r,'virt')).trim())}))
