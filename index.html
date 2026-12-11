@@ -148,6 +148,14 @@ button:disabled{opacity:.55;cursor:not-allowed}.on-h{background:#2f5f8a;border-c
       <label class="f">Rol<select id="nvrol"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select></label>
       <div class="row"><button class="primary" id="nvbtn">Crear usuario</button></div><p class="sub" id="nvmsg"></p>
     </form>
+    <h2>Borrar datos de prueba</h2>
+    <div class="box">
+      <p class="hint" style="margin-top:0">Deja al vendedor como estaba: borra visitas, notas, partes, aperturas de día y la lista de home office, y deshace bajas y cambios de dirección hechos desde la fecha que elijas. El routing no se toca.</p>
+      <label class="f">Vendedor<select id="zvend"></select></label>
+      <label class="f">Borrar desde el día<input type="date" id="zdesde"></label>
+      <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ztodo" style="width:22px;height:22px;min-height:0"> Borrar todo, desde el principio</label>
+      <div class="row"><button id="zgo">Ver qué se borra</button></div>
+    </div>
     <h2>Cargar routing desde Excel</h2>
     <div class="box">
       <label class="f">Vendedor<select id="rvend"></select></label>
@@ -496,7 +504,7 @@ document.addEventListener('click',e=>{
   else if(act==='dir'){const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const nd=q('dir').value.trim(),nl=q('loc').value.trim();
     if(!nd){toast('Escribí la nueva dirección');return}if(nd===a.d&&nl===a.l){toast('La dirección es la misma');return}
     const old=(a.d?a.d+', ':'')+a.l;b.blur();mov[id]=false;
-    send('editarAgencia',[id,{domicilio:nd,localidad:nl,lat:null,lng:null,dir_anterior:old,modificado:today()+' '+now()+' · '+(SES&&SES.email||'')}]);
+    send('editarAgencia',[id,{domicilio:nd,localidad:nl,lat:null,lng:null,lat_anterior:a.lat??null,lng_anterior:a.lng??null,dir_anterior:old,modificado:today()+' '+now()+' · '+(SES&&SES.email||'')}]);
     send('agregarNota',[Date.now().toString(36)+'d',id,a.n,today(),now(),'Cambio de dirección: antes '+old+', ahora '+nd+', '+nl]);toast('Dirección actualizada')}
   else if(act==='baja'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Seguro? Tocá de nuevo';return}
     const m=(document.querySelector(`[data-mot="${CSS.escape(id)}"]`).value||'').trim();b.blur();mov[id]=false;
@@ -565,6 +573,7 @@ const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.l
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function adminInit(){
   if(!ADMIN)return;
+  {const z=$('zvend'),pz=z.value;z.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');if(VENDS.includes(pz))z.value=pz;if(!$('zdesde').value)$('zdesde').value=today()}
   const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
 }
 $('nvform').onsubmit=async e=>{e.preventDefault();const b=$('nvbtn');b.disabled=true;
@@ -640,6 +649,23 @@ function armarDias(groups,vend,preset){
     const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.join(', '),agencias:g.length,km:Math.round(km/100)/10,link_maps:link,aviso:largos.length?'Tiene tramos de más de 2 km: conviene colectivo, tren o auto entre '+largos.join(', '):null})});
   return {dias,ags}}
 
+function zPreview(){const v=$('zvend').value,todo=$('ztodo').checked,d=todo?'':$('zdesde').value;if(!v){toast('Elegí el vendedor');return}
+  if(!todo&&!d){toast('Elegí la fecha');return}
+  const ms=d?new Date(d+'T00:00:00-03:00').getTime():0,ags=RAW.ags.filter(a=>a.vend===v);
+  const nv=ags.filter(a=>{const r=st(a.id);return r.st&&((r.u||0)>=ms||(r.at||'')>=d)}).length;
+  const nn=ags.reduce((s,a)=>s+(st(a.id).notes||[]).filter(n=>(n.d||'')>=d).length,0);
+  const np=PARTES.filter(p=>p.vendedor===v&&p.fecha>=d).length,nj=JOR.filter(j=>j.vendedor===v&&j.fecha>=d).length;
+  const nb=ags.filter(a=>a.baja&&(a.bf||'')>=d&&a.bm!=='No está en el routing nuevo').length,nd=ags.filter(a=>a.da&&/^\d{4}-\d{2}-\d{2}/.test(a.mod||'')&&a.mod.slice(0,10)>=d).length;
+  const desde=todo?'desde el principio':'desde el '+d.split('-').reverse().join('/');
+  modal('¿Borrar datos de '+v+'?','Se borra '+desde+'. Esto no se puede deshacer.',`<ul style="margin:0 0 12px;padding-left:20px"><li>${nv} visitas o marcas (incluye home office)</li><li>${nn} notas</li><li>${np} partes</li><li>${nj} aperturas de día</li><li>${nb} bajas que vuelven a estar activas</li><li>${nd} direcciones que vuelven a la anterior</li></ul>
+   <div class="row"><button class="primary" id="zok">Sí, borrar</button><button id="zno">Cancelar</button></div>`);
+  $('zno').onclick=closeModal;
+  $('zok').onclick=async()=>{const b=$('zok');b.disabled=true;b.textContent='Borrando…';
+    try{const r=await api('rpc/reiniciar_vendedor',{method:'POST',body:JSON.stringify({p_vend:v,p_desde:d||null})});closeModal();
+      Q=Q.filter(op=>!(op.f==='guardarVisita'||op.f==='agregarNota'||op.f==='borrarNota')||vendOf(op.a[op.f==='agregarNota'?1:0])!==v);LS.set('visitas.cola',Q);
+      toast('Listo: '+v+' quedó como estaba');await load()}
+    catch(err){b.disabled=false;b.textContent='Sí, borrar';toast('No se pudo: '+err.message)}}}
+$('zgo').onclick=zPreview;$('ztodo').onchange=e=>{$('zdesde').disabled=e.target.checked};
 let RT=null,cancel=false;
 $('rgo').onclick=async()=>{
   const f=$('rfile').files[0],vend=$('rvend').value,per=Math.max(3,Math.min(12,+$('rper').value||7));
