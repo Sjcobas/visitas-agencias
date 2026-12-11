@@ -425,7 +425,11 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-uact]');if(!b)return;const uid=b.dataset.uact;
   const cod=document.querySelector(`[data-ucod="${CSS.escape(uid)}"]`).value.trim().toUpperCase(),rol=document.querySelector(`[data-urol="${CSS.escape(uid)}"]`).value;
-  b.disabled=true;try{await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol})});toast('Usuario guardado');load()}
+  const old=(PERF.find(p=>p.user_id===uid)||{}).codigo||'';
+  b.disabled=true;try{
+    if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
+    await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol})});
+    toast(old&&cod&&old!==cod?'Código cambiado: '+old+' ahora es '+cod+', con todos sus datos':'Usuario guardado');load()}
   catch(err){toast('No se pudo guardar: '+err.message)}finally{b.disabled=false}});
 $('vend').onchange=e=>{VEND=e.target.value;LS.set('visitas.vend',VEND);loaded=false;refilter();render()};
 $('edate').onchange=renderEquipo;
