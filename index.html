@@ -83,7 +83,7 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 .urow{display:grid;grid-template-columns:minmax(0,1fr) 110px 130px auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.urow input,.urow select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);padding:0 8px;font-size:16px;color:var(--ink)}
 @media(max-width:600px){.urow{grid-template-columns:1fr 1fr}.urow span{grid-column:1/-1}}
 .scroll{overflow-x:auto}.box{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:8px 0}.box a{color:var(--route);text-decoration:underline;cursor:pointer}.box input[type=file]{padding-top:8px}
-.urow{grid-template-columns:minmax(0,1fr) 100px 130px auto!important}.urow .pw{grid-column:1/-1;display:flex;gap:6px}.urow .pw input{flex:1}
+.urow{grid-template-columns:minmax(0,1fr) 100px 120px 120px auto!important}.addr a{color:var(--route);font-weight:600}.urow .pw{grid-column:1/-1;display:flex;gap:6px}.urow .pw input{flex:1}
 .hctl{margin-left:auto;width:min(460px,100%)}
 .stop.hl{outline:3px solid var(--route);outline-offset:2px;animation:hl 1.6s ease-out 2}@keyframes hl{50%{outline-color:transparent}}
 #lmap{position:absolute;inset:0;z-index:0}.fig{height:300px}
@@ -130,9 +130,10 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
   <section id="v-parte" hidden>
     <h2>Parte del día</h2>
     <label class="f">Fecha<input type="date" id="pdate"></label>
-    <label class="f">Recorrido asignado<select id="pday"></select></label>
+    <label class="f">Recorrido<select id="pday"></select></label>
     <div class="stats" id="pstats"></div>
-    <div class="row"><button class="primary" id="savep">Guardar parte</button><button id="copy">Copiar parte</button><a class="btn" id="wa" target="_blank" rel="noopener">Enviar por WhatsApp</a><a class="btn" id="dl">Descargar .txt</a></div>
+    <div class="row"><button class="primary" id="sendp" hidden>Enviar parte</button><button id="savep">Guardar parte</button><button id="copy">Copiar parte</button><a class="btn" id="wa" target="_blank" rel="noopener">Enviar por WhatsApp</a><a class="btn" id="dl">Descargar .txt</a></div>
+    <p class="hint" id="sendinfo"></p>
     <div class="report" id="report"></div>
     <p class="hint" style="margin-top:18px"><span id="who"></span> <button id="logout" style="min-height:36px;padding:4px 10px;font-size:14px">Cerrar sesión</button></p>
   </section>
@@ -149,8 +150,18 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
       <label class="f">Contraseña (mínimo 6 caracteres)<input id="nvpass" type="text" required minlength="6" autocomplete="off"></label>
       <label class="f">Código de vendedor<input id="nvcod" placeholder="Ej: GCA2" autocomplete="off"></label>
       <label class="f">Rol<select id="nvrol"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select></label>
+      <label class="f">Tipo de vendedor<select id="nvtipo"><option value="presencial">Presencial (visitas a pie)</option><option value="telefonico">Telefónico (llamados)</option></select></label>
       <div class="row"><button class="primary" id="nvbtn">Crear usuario</button></div><p class="sub" id="nvmsg"></p>
     </form>
+    <h2>Envío de partes por mail</h2>
+    <div class="box">
+      <label class="f">Se envía a (separar con coma)<input id="ajpara" autocomplete="off"></label>
+      <label class="f">EmailJS: Service ID<input id="ajsvc" autocomplete="off" placeholder="service_…"></label>
+      <label class="f">EmailJS: Template ID<input id="ajtpl" autocomplete="off" placeholder="template_…"></label>
+      <label class="f">EmailJS: Public Key<input id="ajkey" autocomplete="off"></label>
+      <p class="hint">Con los tres datos de EmailJS el parte sale solo al tocar "Enviar parte". Sin ellos, el botón abre la app de correo del celular con el parte ya escrito.</p>
+      <div class="row"><button class="primary" id="ajsave">Guardar</button></div><p class="sub" id="ajmsg"></p>
+    </div>
     <h2>Borrar datos de prueba</h2>
     <div class="box">
       <p class="hint" style="margin-top:0">Deja al vendedor como estaba: borra visitas, notas, partes, aperturas de día y la lista de home office, y deshace bajas y cambios de dirección hechos desde la fecha que elijas. El routing no se toca.</p>
@@ -162,7 +173,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <h2>Cargar routing desde Excel</h2>
     <div class="box">
       <label class="f">Vendedor<select id="rvend"></select></label>
-      <label class="f">Agencias por día<input id="rper" type="number" min="3" max="12" value="7"></label>
+      <label class="f">Agencias por día<input id="rper" type="number" min="3" max="80" value="7"></label><p class="hint" id="rtipo"></p>
       <label class="f">Archivo Excel (.xlsx) o CSV<input id="rfile" type="file" accept=".xlsx,.xls,.csv"></label>
       <p class="hint">Necesita las columnas <b>Agencia</b>, <b>Domicilio</b> y <b>Localidad</b>. Email y Barrio son opcionales. La app ubica cada dirección en el mapa, arma días cercanos y los ordena para ir a pie. Si el archivo ya trae Semana, Día, Orden, Latitud y Longitud, se respeta ese orden. <a id="rtpl">Bajar planilla modelo</a></p>
       <div class="row"><button class="primary" id="rgo">Armar routing</button><button id="rcancel" hidden>Cancelar</button></div>
@@ -207,7 +218,13 @@ const OPS={
   guardarVisita:(id,n,s,at,u)=>api('visitas?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,agencia:n,estado:S2E[s]||'',fecha_hora:s?at:'',actualizado:u,vendedor:vendOf(id),usuario:SES&&SES.email})}),
   agregarNota:(nid,id,n,d,t,x)=>api('notas?on_conflict=nid',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({nid,id,agencia:n,fecha:d,hora:t,nota:x,vendedor:vendOf(id),usuario:SES&&SES.email})}),
   borrarNota:nid=>api('notas?nid=eq.'+encodeURIComponent(nid),{method:'DELETE',headers:{Prefer:'return=minimal'}}),
-  guardarParte:(fecha,recorrido,texto,vend)=>api('partes?on_conflict=vendedor,fecha,recorrido',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({fecha,recorrido,texto,vendedor:vend||VEND,usuario:SES&&SES.email,guardado:new Date().toISOString()})}),
+  guardarParte:(fecha,recorrido,texto,vend,enviado)=>api('partes?on_conflict=vendedor,fecha,recorrido',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({fecha,recorrido,texto,vendedor:vend||VEND,usuario:SES&&SES.email,guardado:new Date().toISOString(),...(enviado?{enviado}:{})})}),
+  mailParte:async(vend,fecha,recorrido,texto)=>{const c=mailCfg();if(!c)throw Object.assign(new Error('falta configurar el envío por mail'),{bad:true});
+    const r=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:c.s,template_id:c.t,user_id:c.k,
+      template_params:{to_email:c.para,vendedor:vend,fecha:fecha.split('-').reverse().join('/'),recorrido,parte:texto,reply_to:SES&&SES.email||''}})});
+    if(!r.ok){const m=await r.text().catch(()=>'');throw Object.assign(new Error('el mail no salió ('+(m||r.status)+')'),{bad:r.status>=400&&r.status<500})}
+    const at=today()+' '+now();setParte(fecha,recorrido,texto,vend,at);toast('Parte enviado por mail');render();
+    try{await OPS.guardarParte(fecha,recorrido,texto,vend,at)}catch(e){Q.push({f:'guardarParte',a:[fecha,recorrido,texto,vend,at]});LS.set('visitas.cola',Q)}},
   abrirDia:(vend,fecha,hora)=>api('jornadas?on_conflict=vendedor,fecha',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({vendedor:vend,fecha,apertura:hora,cierre:null,estado:'abierta',usuario:SES&&SES.email})}),
   reabrirDia:(vend,fecha)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:null,estado:'abierta'})}),
   cerrarDia:(vend,fecha,hora)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:hora,estado:'cerrada'})}),
@@ -215,13 +232,13 @@ const OPS={
 };
 function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$('lerr').hidden=!msg}
 
-let RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
+let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
 let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
-let cur=0,view='ruta',filt='all',open={},mov={},draft={},pendingRender=false,busy=false,loaded=false;
+let cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
-  RAW=raw;PERF=raw.perf||[];JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
+  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
   const uid=SES&&(SES.uid||jwtSub(SES.at));ME=PERF.find(p=>p.user_id===uid)||null;ADMIN=!!ME&&ME.rol==='admin';
   VENDS=[...new Set([...PERF.filter(p=>p.codigo).map(p=>p.codigo),...RAW.ags.map(a=>a.vend).filter(Boolean)])].sort();
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
@@ -250,11 +267,16 @@ let JOR=[],ho=false;
 const jor=()=>JOR.find(j=>j.vendedor===VEND&&j.fecha===today())||null;
 let PRUEBA=!!LS.get('visitas.prueba',false),QP=LS.get('visitas.pcola',[]);if(!Array.isArray(QP))QP=[];
 const SELLER=()=>!ADMIN||PRUEBA;
+const TEL=()=>((PERF.find(p=>p.codigo===VEND)||{}).tipo)==='telefonico';
+const mailCfg=()=>{const s=AJ.emailjs_service,t=AJ.emailjs_template,k=AJ.emailjs_key,para=AJ.partes_para;return s&&t&&k&&para?{s,t,k,para}:null};
+function setParte(fecha,recorrido,texto,vend,enviado){vend=vend||VEND;let p=PARTES.find(p=>p.vendedor===vend&&p.fecha===fecha&&p.recorrido===recorrido);
+  if(!p){p={fecha,recorrido,vendedor:vend};PARTES.unshift(p)}p.texto=texto;if(enviado)p.enviado=enviado}
 const canMark=()=>!SELLER()||(jor()&&jor().estado==='abierta');
 const st=id=>S[id]||{st:'',at:'',u:0,notes:[]};
 function applyLocal(op){
   const [f,a]=[op.f,op.a];
-  if(f==='guardarParte')return;
+  if(f==='guardarParte'){setParte(a[0],a[1],a[2],a[3],a[4]);return}
+  if(f==='mailParte'){setParte(a[1],a[2],a[3],a[0],'en cola');return}
   if(f==='abrirDia'){JOR=JOR.filter(j=>!(j.vendedor===a[0]&&j.fecha===a[1]));JOR.unshift({vendedor:a[0],fecha:a[1],apertura:a[2],cierre:null,estado:'abierta'});if(RAW)RAW.jor=JOR;return}
   if(f==='reabrirDia'||f==='cerrarDia'){const j=JOR.find(j=>j.vendedor===a[0]&&j.fecha===a[1]);if(j){j.estado=f==='cerrarDia'?'cerrada':'abierta';j.cierre=f==='cerrarDia'?a[2]:null}return}
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
@@ -281,11 +303,11 @@ async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
   try{
-    const [perf,dias,ags,vis,notas,partes,jor]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []})]);
-    const raw={perf,partes,jor,
+    const [perf,dias,ags,vis,notas,partes,jor,ajustes]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []})]);
+    const raw={perf,partes,jor,ajustes,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||''})),
       ags:ags.map(a=>({id:a.id,sem:a.semana||'',dia:a.dia||'',o:a.orden,n:a.nombre,d:a.domicilio||'',l:a.localidad||'',b:a.barrio||'',e:a.email||'',m:a.metros,t:a.tramo||'',lat:a.lat,lng:a.lng,sd:!!a.sin_direccion,
-        vend:a.vendedor||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''})),
+        vend:a.vendedor||'',tel:a.telefono||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''})),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
       notas:{}};
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
@@ -304,7 +326,7 @@ function card(a,num,showDay){
   const r=st(a.id),o=open[a.id];
   const cls=a.baja?'baja':['v','x','h','hp'].includes(r.st)?r.st:'';const lock=SELLER()&&marked(a.id),noOpen=!canMark();
   const loc=esc(a.l||'')+(a.b?' ('+esc(a.b)+')':'');
-  let leg='';if(!showDay&&a.m&&a.o>1)leg=`<p class="leg">${a.m>=1000?(a.m/1000).toFixed(1).replace('.',',')+' km':a.m+' m'} desde la anterior${a.t==='Conviene transporte'?' · conviene transporte':''}</p>`;
+  const T=TEL();let leg='';if(!T&&!showDay&&a.m&&a.o>1)leg=`<p class="leg">${a.m>=1000?(a.m/1000).toFixed(1).replace('.',',')+' km':a.m+' m'} desde la anterior${a.t==='Conviene transporte'?' · conviene transporte':''}</p>`;
   const tag=showDay?(a.sd?'<span class="tag">Sin dirección cargada</span>':`<span class="tag">${esc(short(a))}</span>`):'';
   const notes=(r.notes||[]).map(n=>`<p class="note"><small>${esc(n.d.split('-').reverse().slice(0,2).join('/'))} ${esc(n.t)}</small>${esc(n.x)}<button data-act="del" data-id="${esc(a.id)}" data-nid="${esc(n.nid)}" aria-label="Borrar nota">Borrar</button></p>`).join('');
   const bajaTxt=a.baja?`<p class="leg">Dada de baja${a.bf?' el '+esc(a.bf.split('-').reverse().join('/')):''}${a.bm?': '+esc(a.bm):''}</p>`:'';
@@ -318,6 +340,24 @@ function card(a,num,showDay){
   if(a.baja)return `<li class="stop ${cls}"><div class="num">${num??'·'}</div><div><h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${bajaTxt}
    <div class="acts"><button data-act="alta" data-id="${esc(a.id)}">Volver a activar</button><button data-act="n" data-id="${esc(a.id)}" aria-expanded="${!!o}">Notas${r.notes&&r.notes.length?' ('+r.notes.length+')':''}</button></div>
    ${o?`<div class="notes">${notes||'<p class="hint" style="margin:0">Sin notas.</p>'}</div>`:''}</div></li>`;
+  const telTxt=T?`<p class="addr">${a.tel?`<a href="tel:${esc(a.tel.replace(/[^\d+]/g,''))}">${esc(a.tel)}</a>`:'Sin teléfono cargado'}${a.e?' · '+esc(a.e):''}</p>`:'';
+  if(T)return `<li class="stop ${cls}" data-card="${esc(a.id)}"><div class="num">${num??'·'}</div><div>
+  <h3>${esc(a.n)}</h3>${telTxt}<p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${daTxt}
+  <div class="acts">
+   ${r.st==='v'||r.st==='h'?`<button class="on-v" data-act="${r.st}" data-id="${esc(a.id)}" ${lock?'disabled':''}>✓ Llamado hecho ${esc(r.at.slice(11))}</button>`:r.st==='x'?`<button class="on-x" data-act="x" data-id="${esc(a.id)}" ${lock?'disabled':''}>No atendió</button>`:`
+   <button class="primary" data-act="call" data-id="${esc(a.id)}" aria-expanded="${!!callf[a.id]}" ${noOpen?'disabled':''}>Registrar llamado</button>
+   <button data-act="x" data-id="${esc(a.id)}" ${noOpen?'disabled':''}>No atendió</button>`}
+   <button data-act="n" data-id="${esc(a.id)}" aria-expanded="${!!o}">Notas${r.notes&&r.notes.length?' ('+r.notes.length+')':''}</button>
+   ${showDay&&a.sem&&!a.sd?`<button data-act="ver" data-id="${esc(a.id)}">Ver su lista (${esc(short(a))})</button>`:''}
+   <button data-act="mov" data-id="${esc(a.id)}" aria-expanded="${!!mov[a.id]}">Cerró o cambió datos</button>
+  </div>${mv}
+  ${callf[a.id]&&!r.st?`<div class="notes ho"><b>Llamado</b>${hoFields(a,['Teléfono','WhatsApp','Email','Videollamada'])}
+   <div class="acts"><button class="primary" data-act="hodone" data-k="v" data-id="${esc(a.id)}">Guardar llamado</button><button data-act="call" data-id="${esc(a.id)}">Cancelar</button></div></div>`:''}
+  ${o?`<div class="notes">${notes||'<p class="hint" style="margin:0 0 8px">Todavía no hay notas.</p>'}
+   <textarea data-draft="${esc(a.id)}" placeholder="Escribí o dictá una nota">${esc(draft[a.id]||'')}</textarea>
+   <p class="partial" data-partial="${esc(a.id)}"></p>
+   <div class="acts"><button class="mic" data-act="mic" data-id="${esc(a.id)}" ${SR&&micOk?'':'hidden'}>Dictar nota</button><button class="primary" data-act="save" data-id="${esc(a.id)}">Guardar nota</button></div></div>`:''}
+  </div></li>`;
   return `<li class="stop ${cls}" data-card="${esc(a.id)}"><div class="num">${num??'·'}</div><div>
   <h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${leg}${daTxt}
   <div class="acts">
@@ -370,27 +410,30 @@ function drawMap(list){
 }
 
 function fillDays(){
-  const hoN=ALL.filter(a=>st(a.id).st==='hp').length;const opts=`<option value="ho">Home office (${hoN} en la lista)</option>`+D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>done(a.id)).length;return `<option value="${i}">${esc(short(d))} · ${esc(d.zona)} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
-  const a=$('day'),b=$('pday'),pv=b.value;a.innerHTML=opts;a.value=ho?'ho':cur;b.innerHTML=opts.replace(/^<option value="ho">.*?<\/option>/,'');b.value=pv||cur;
+  const hoN=ALL.filter(a=>st(a.id).st==='hp').length;if(TEL())ho=false;const opts=(TEL()?'':`<option value="ho">Home office (${hoN} en la lista)</option>`)+D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>done(a.id)).length;return `<option value="${i}">${esc(short(d))} · ${esc(d.zona)} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
+  const a=$('day'),b=$('pday'),pv=b.value;a.innerHTML=opts;a.value=ho?'ho':cur;b.innerHTML='<option value="all">Todo lo del día</option>'+opts.replace(/^<option value="ho">.*?<\/option>/,'');b.value=pv||'all';
 }
 function renderJornada(){
   const j=jor(),el=$('jbar');const hm=s=>s?esc(s):'';
   if(!SELLER()){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
   if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
   else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span><b>Día abierto</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
-  else el.innerHTML=`<div class="jb"><span><b>Día cerrado</b></span><span style="display:flex;gap:6px"><button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`;
+  else{const sent=parteEnviado(today());el.innerHTML=`<div class="jb"><span><b>Día cerrado</b>${sent?'<br><small>'+(sent==='en cola'?'Parte en camino: sale apenas haya señal':'Parte enviado ✓')+'</small>':''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${sent?'':'<button class="primary" data-j="enviar">Enviar parte</button>'}<button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`}
 }
+const parteEnviado=d=>{const p=PARTES.find(p=>p.vendedor===VEND&&p.fecha===d&&p.enviado);return p?p.enviado:''};
 function renderHO(){
   const pend=ALL.filter(a=>st(a.id).st==='hp'),hechas=ALL.filter(a=>st(a.id).st==='h'&&st(a.id).at.slice(0,10)===today());
   $('hobox').innerHTML=`<h2>Home office</h2><p class="sub">Agencias de cualquier routing para trabajar a distancia. Para marcar cada una como hecha hay que completar la nota.${pend.length?'':' Todavía no agregaste ninguna: buscala y tocá "Pasar a home office".'}</p>`;
   $('stops').innerHTML=pend.map(a=>hoCard(a)).join('')+(hechas.length?`<li><h2>Hechas hoy</h2></li>`+hechas.map(a=>card(a,null,true)).join(''):'');
 }
-function hoCard(a){const id=esc(a.id),dis=canMark()?'':'disabled';
-  return `<li class="stop hp ho" data-card="${id}"><div class="num">·</div><div><h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${esc(a.l||'')} ${a.sem?'<span class="tag">'+esc(short(a))+'</span>':''}</p>${a.e?`<p class="leg">${esc(a.e)}</p>`:''}
-   <label class="f">Medio<select data-hm="${id}"><option>Teléfono</option><option>WhatsApp</option><option>Email</option><option>Videollamada</option></select></label>
+function hoFields(a,medios){const id=esc(a.id);
+  return `<label class="f">Medio<select data-hm="${id}">${medios.map(m=>`<option${draft['m'+a.id]===m?' selected':''}>${m}</option>`).join('')}</select></label>
    <label class="f">Con quién hablé *<input data-hq="${id}" placeholder="Nombre y cargo" value="${esc((draft['q'+a.id])||'')}"></label>
    <label class="f">Qué me dijeron *<textarea data-hd="${id}" placeholder="Lo que respondió la agencia">${esc((draft['d'+a.id])||'')}</textarea></label>
-   <label class="f">Otros datos útiles<textarea data-ho="${id}" placeholder="Próximos pasos, interés, horarios…">${esc((draft['o'+a.id])||'')}</textarea></label>
+   <label class="f">Otros datos útiles<textarea data-ho="${id}" placeholder="Próximos pasos, interés, horarios…">${esc((draft['o'+a.id])||'')}</textarea></label>`}
+function hoCard(a){const id=esc(a.id),dis=canMark()?'':'disabled';
+  return `<li class="stop hp ho" data-card="${id}"><div class="num">·</div><div><h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${esc(a.l||'')} ${a.sem?'<span class="tag">'+esc(short(a))+'</span>':''}</p>${a.e?`<p class="leg">${esc(a.e)}</p>`:''}
+   ${hoFields(a,['Teléfono','WhatsApp','Email','Videollamada'])}
    <div class="acts"><button class="primary" data-act="hodone" data-id="${id}" ${dis}>Guardar y marcar hecha</button><button data-act="hodel" data-id="${id}">Quitar de la lista</button></div>
    ${dis?'<p class="hint">Primero abrí el día.</p>':''}</div></li>`}
 function renderRuta(){
@@ -399,10 +442,10 @@ function renderRuta(){
   const d=D.dias[cur];if(!d){$('stops').innerHTML='<li class="hint">Cargando agencias…</li>';return}
   const full=byDay[dayKey(d)],l=act(full),v=l.filter(a=>done(a.id)).length;
   $('pnum').textContent=v+'/'+l.length;$('pbar').style.width=(l.length?100*v/l.length:0)+'%';
-  $('dayinfo').textContent=d.loc+(d.km!=null?' · '+String(d.km).replace('.',',')+' km a pie aprox.':'');
+  const T=TEL();$('fig').hidden=T;$('dayinfo').textContent=d.loc+(T?' · '+l.length+' llamados':d.km!=null?' · '+String(d.km).replace('.',',')+' km a pie aprox.':'');
   $('aviso').innerHTML=d.aviso?`<p class="aviso">${esc(d.aviso)}</p>`:'';
-  const m=$('maps');m.hidden=!(d.maps&&d.maps.startsWith('https://'));if(!m.hidden)m.href=d.maps;
-  $('stops').innerHTML=full.map(a=>card(a,a.o)).join('');drawMap(l);
+  const m=$('maps');m.hidden=T||!(d.maps&&d.maps.startsWith('https://'));if(!m.hidden)m.href=d.maps;
+  $('stops').innerHTML=full.map(a=>card(a,a.o)).join('');if(!T)drawMap(l);
 }
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function renderBuscar(){
@@ -412,36 +455,50 @@ function renderBuscar(){
   $('qcount').textContent=l.length+' agencias'+(l.length>60?' (mostrando 60, afiná la búsqueda)':'');
   $('results').innerHTML=l.slice(0,60).map(a=>card(a,null,true)).join('');
 }
-function buildReport(){
-  const date=$('pdate').value||today(),d=D.dias[+$('pday').value||0];if(!d)return {t:'',vis:0,l:0,pend:0,visR:0,ruta:''};
-  const l=act(byDay[dayKey(d)]),inRoute=new Set(l.map(a=>a.id));
-  const vis=ALL.filter(a=>{const r=st(a.id);return (r.st==='v'||r.st==='h')&&r.at.slice(0,10)===date}).sort((a,b)=>st(a.id).at.localeCompare(st(b.id).at));
-  const visH=vis.filter(a=>st(a.id).st==='h'),visR=vis.filter(a=>inRoute.has(a.id)&&st(a.id).st==='v'),visF=vis.filter(a=>!inRoute.has(a.id)&&st(a.id).st==='v');
-  const pend=l.filter(a=>!done(a.id));
+function buildReport(selArg,dateArg){
+  const date=dateArg||$('pdate').value||today(),sel=selArg??$('pday').value,T=TEL();
+  const W=T?{tit:'PARTE DE LLAMADOS',ok:'LLAMADOS HECHOS',x:'NO ATENDIERON',pend:'SIN LLAMAR',hechas:'Llamados hechos',xs:'no atendió'}:{tit:'PARTE DE VISITAS',ok:'VISITADAS',x:'NO SE PUDO',pend:'SIN VISITAR',hechas:'Hechas',xs:'no se pudo'};
+  const onDate=a=>(st(a.id).at||'').slice(0,10)===date,notesOn=a=>(st(a.id).notes||[]).some(n=>n.d===date);
+  let dias;
+  if(sel==='all'||sel===''){dias=D.dias.filter(d=>act(byDay[dayKey(d)]).some(a=>(['v','x'].includes(st(a.id).st)&&onDate(a))||notesOn(a)));if(!dias.length&&D.dias[cur])dias=[D.dias[cur]]}
+  else dias=D.dias[+sel]?[D.dias[+sel]]:[];
+  if(!dias.length)return {t:'',vis:0,l:0,pend:0,visR:0,ruta:'',date,vend:VEND};
+  const byAt=(a,b)=>st(a.id).at.localeCompare(st(b.id).at);
   const nl=a=>(st(a.id).notes||[]).filter(n=>n.d===date).map(n=>'   Nota ('+n.t+'): '+n.x.replace(/\n/g,'\n   ')).join('\n');
-  const addr=a=>(a.d?a.d+', ':'')+(a.l||'')+(a.b?' ('+a.b+')':'');
-  const line=(a,i)=>{const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+' — '+addr(a)+(r.st==='v'||r.st==='h'?' — '+r.at.slice(11):r.st==='x'?' — no se pudo':'')+(n?'\n'+n:'')};
-  const ruta=d.sem+', '+d.dia+' ('+d.zona+')';
-  let t='PARTE DE VISITAS\n'+fmtDate(date)+'\nRecorrido: '+d.sem+', '+d.dia+' ('+d.zona+': '+d.loc+')\n';
-  if(VEND)t+='Vendedor: '+VEND+'\n';
+  const addr=a=>T?[a.tel,(a.l||'')+(a.b?' ('+a.b+')':'')].filter(Boolean).join(', '):(a.d?a.d+', ':'')+(a.l||'')+(a.b?' ('+a.b+')':'');
+  const listed=new Set();
+  const line=(a,i)=>{listed.add(a.id);const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+' — '+addr(a)+(r.st==='v'||r.st==='h'?' — '+r.at.slice(11):r.st==='x'?' — '+W.xs:'')+(n?'\n'+n:'')};
+  const ruta=sel==='all'||sel===''?'Día completo':dias[0].sem+', '+dias[0].dia+' ('+dias[0].zona+')';
+  let t=W.tit+'\n'+fmtDate(date)+'\n';if(VEND)t+='Vendedor: '+VEND+(T?' (telefónico)':'')+'\n';
   if(!SELLER()){const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
-  const inR=l.filter(a=>done(a.id)&&vis.includes(a)).length;t+='Hechas del recorrido: '+inR+' de '+l.length+(visF.length?' · fuera de recorrido: '+visF.length:'')+'\n';
-  t+='\nVISITADAS\n'+(visR.length?visR.map(line).join('\n'):'Ninguna')+'\n';
-  if(visH.length)t+='\nHOME OFFICE\n'+visH.map(line).join('\n')+'\n';
-  if(visF.length)t+='\nFUERA DEL RECORRIDO\n'+visF.map(line).join('\n')+'\n';
-  t+='\nSIN VISITAR\n'+(pend.length?pend.map(line).join('\n'):'Ninguna, recorrido completo')+'\n';
+  const inRoute=new Set();let tot=0,hech=0,pendN=0;
+  for(const d of dias){const l=act(byDay[dayKey(d)]);l.forEach(a=>inRoute.add(a.id));
+    const ok=l.filter(a=>st(a.id).st==='v'&&onDate(a)).sort(byAt),x=l.filter(a=>st(a.id).st==='x'&&onDate(a)).sort(byAt),pend=l.filter(a=>!marked(a.id));
+    const h=l.filter(a=>done(a.id)).length;tot+=l.length;hech+=h;pendN+=pend.length;
+    t+='\n'+(T?'LISTA ':'RECORRIDO ')+d.sem+', '+d.dia+' ('+d.zona+(d.loc&&d.loc!==d.zona?': '+d.loc:'')+')\n'+W.hechas+(T?' de la lista: ':' del recorrido: ')+h+' de '+l.length+'\n';
+    t+='\n'+W.ok+'\n'+(ok.length?ok.map(line).join('\n'):T?'Ninguno':'Ninguna')+'\n';
+    if(x.length)t+='\n'+W.x+'\n'+x.map(line).join('\n')+'\n';
+    t+='\n'+W.pend+'\n'+(pend.length?pend.map(line).join('\n'):'Ninguna, '+(T?'lista':'recorrido')+' completo')+'\n'}
+  const hoL=ALL.filter(a=>st(a.id).st==='h'&&onDate(a)).sort(byAt);
+  if(hoL.length)t+='\nHOME OFFICE\n'+hoL.map(line).join('\n')+'\n';
+  const fuera=ALL.filter(a=>!inRoute.has(a.id)&&!listed.has(a.id)&&['v','x'].includes(st(a.id).st)&&onDate(a)).sort(byAt);
+  if(fuera.length)t+='\nFUERA DEL '+(T?'DÍA':'RECORRIDO')+'\n'+fuera.map(line).join('\n')+'\n';
   const bajas=ALL.filter(a=>a.baja&&a.bf===date);
-  if(bajas.length)t+='\nDADAS DE BAJA\n'+bajas.map((a,i)=>(i+1)+'. '+a.n+' — '+addr(a)+(a.bm?' — '+a.bm:'')).join('\n')+'\n';
-  const other=ALL.filter(a=>!vis.includes(a)&&!pend.includes(a)&&!bajas.includes(a)&&(st(a.id).notes||[]).some(n=>n.d===date));
+  if(bajas.length)t+='\nDADAS DE BAJA\n'+bajas.map((a,i)=>{listed.add(a.id);return (i+1)+'. '+a.n+' — '+addr(a)+(a.bm?' — '+a.bm:'')}).join('\n')+'\n';
+  const other=ALL.filter(a=>!listed.has(a.id)&&notesOn(a));
   if(other.length)t+='\nOTRAS NOTAS DEL DÍA\n'+other.map((a,i)=>(i+1)+'. '+a.n+'\n'+nl(a)).join('\n')+'\n';
-  return {t,vis:vis.length,l:l.length,pend:pend.length,visR:l.filter(a=>done(a.id)&&vis.includes(a)).length,ruta,date,vend:VEND};
+  const vis=ALL.filter(a=>done(a.id)&&onDate(a)).length;
+  return {t,vis,l:tot,pend:pendN,visR:hech,ruta,date,vend:VEND};
 }
 let dlUrl='';
 function renderParte(){
   $('who').textContent=SES&&SES.email?'Usuario: '+SES.email+(ADMIN?' · administrador':ME&&ME.codigo?' · vendedor '+ME.codigo:''):'';
   if(!$('pdate').value)$('pdate').value=today();
   const r=buildReport();
-  $('pstats').innerHTML=`<div><b>${r.visR}/${r.l}</b><span>del recorrido</span></div><div><b>${r.pend}</b><span>sin visitar</span></div><div><b>${r.vis}</b><span>visitas en total</span></div>`;
+  const T=TEL();$('pstats').innerHTML=`<div><b>${r.visR}/${r.l}</b><span>${T?'de la lista':'del recorrido'}</span></div><div><b>${r.pend}</b><span>${T?'sin llamar':'sin visitar'}</span></div><div><b>${r.vis}</b><span>${T?'llamados hoy':'visitas en total'}</span></div>`;
+  const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===r.date),cerrado=!!j&&j.estado==='cerrada',sent=parteEnviado(r.date),sb=$('sendp'),hoy=r.date===today();
+  sb.hidden=!r.t||!hoy||!SELLER();sb.disabled=SELLER()&&!cerrado;sb.textContent=sent&&sent!=='en cola'?'Volver a enviar parte':'Enviar parte';
+  $('sendinfo').textContent=!hoy?(sent?'Parte enviado: '+sent:''):SELLER()&&!cerrado?'Para enviar el parte, primero cerrá el día.':sent==='en cola'?'Parte en camino: sale apenas haya señal.':sent?'Parte enviado: '+sent+'.':'El parte de todo el día se envía a '+(AJ.partes_para||'(falta configurar)')+'.';
   $('report').textContent=r.t;$('wa').href='https://wa.me/?text='+encodeURIComponent(r.t);
   if(dlUrl)URL.revokeObjectURL(dlUrl);dlUrl=URL.createObjectURL(new Blob([r.t],{type:'text/plain;charset=utf-8'}));
   $('dl').href=dlUrl;$('dl').download='parte-visitas-'+r.date+'.txt';
@@ -450,22 +507,23 @@ function render(){
   const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,.ho input,.ho textarea,.ho select,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
   pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;$('pini').hidden=!ADMIN||PRUEBA;$('pbar2').hidden=!PRUEBA;document.body.classList.toggle('prueba',PRUEBA);
-  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?'Hoja de ruta a pie':view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
+  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?(TEL()?'Lista de llamados':'Hoja de ruta a pie'):view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
   for(const v of ['ruta','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));document.querySelector('nav [data-v=ruta]').textContent=TEL()?'Llamados del día':'Ruta del día';
   if(view==='ruta')renderRuta();else if(view==='buscar')renderBuscar();else if(view==='parte')renderParte();else renderEquipo();
 }
 function renderEquipo(){
   if(!$('edate').value)$('edate').value=today();const date=$('edate').value;
   const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=st(a.id);if(r.at.slice(0,10)===date){if(r.st==='v'||r.st==='h')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
     const tot=act(ags).filter(a=>!a.sd),hechas=tot.filter(a=>done(a.id)).length,pt=PARTES.some(p=>p.vendedor===v&&p.fecha===date),u=PERF.filter(p=>p.codigo===v).map(p=>p.email).join(', ');
-    return `<tr><td><b>${esc(v)}</b><br><small>${esc(u)}</small></td><td class="n">${vi}</td><td class="n">${x}</td><td class="n">${n}</td><td>${pt?'Sí':'No'}</td><td>${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).apertura||'-')} a ${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).cierre||'-')}</td><td class="n">${hechas}/${tot.length}</td></tr>`}).join('');
-  $('eres').innerHTML=`<thead><tr><th>Vendedor</th><th class="n">Visitadas</th><th class="n">No se pudo</th><th class="n">Notas</th><th>Parte</th><th>Día</th><th class="n">Avance total</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Todavía no hay vendedores con código.</td></tr>'}</tbody>`;
+    const tp=(PERF.find(p=>p.codigo===v)||{}).tipo==='telefonico'?'telefónico':'presencial';
+    return `<tr><td><b>${esc(v)}</b> <small>${tp}</small><br><small>${esc(u)}</small></td><td class="n">${vi}</td><td class="n">${x}</td><td class="n">${n}</td><td>${pt?'Sí':'No'}</td><td>${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).apertura||'-')} a ${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).cierre||'-')}</td><td class="n">${hechas}/${tot.length}</td></tr>`}).join('');
+  $('eres').innerHTML=`<thead><tr><th>Vendedor</th><th class="n">Hechas</th><th class="n">No se pudo / no atendió</th><th class="n">Notas</th><th>Parte</th><th>Día</th><th class="n">Avance total</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Todavía no hay vendedores con código.</td></tr>'}</tbody>`;
   const ps=PARTES.filter(p=>p.fecha===date);
-  $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
+  $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}${p.enviado?' · enviado '+esc(p.enviado):''}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
   const ch=RAW.ags.filter(a=>a.baja||a.da).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
   $('ecambios').innerHTML=ch.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Agencia</th><th>Vendedor</th><th>Cambio</th><th>Cuándo</th></tr></thead><tbody>${ch.map(a=>`<tr><td>${esc(a.n)}</td><td>${esc(a.vend)}</td><td>${a.baja?'Baja'+(a.bm?': '+esc(a.bm):''):'Nueva dirección: '+esc(a.d)+', '+esc(a.l)+' (antes '+esc(a.da)+')'}</td><td>${esc(a.mod)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Ninguna agencia dada de baja ni con dirección cambiada.</p>';
-  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
+  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><select data-utipo="${esc(p.user_id)}" aria-label="Tipo de vendedor"><option value="presencial">Presencial</option><option value="telefonico"${p.tipo==='telefonico'?' selected':''}>Telefónico</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
   adminInit();
 }
 function setDay(i){ho=false;if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
@@ -489,10 +547,16 @@ document.addEventListener('click',e=>{
     if(SELLER()){if(marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}if(!canMark()){toast('Primero abrí el día');return}
       if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Confirmás? No se puede cambiar';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';render()}},4000);return}}
     const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
-    if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?'Anotá el motivo si querés':'Marcada')}
+    if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?(TEL()?'Anotá algo si querés':'Anotá el motivo si querés'):'Marcada')}
     if(!on&&SELLER())checkFin()}
   else if(act==='hoadd'){send('guardarVisita',[id,a.n,'hp','',Date.now()]);toast('Agregada a home office')}
   else if(act==='hodel'){if(st(id).st!=='hp')return;send('guardarVisita',[id,a.n,'','',Date.now()]);toast('Quitada de home office')}
+  else if(act==='call'){callf[id]=!callf[id];render();if(callf[id])setTimeout(()=>{const i=document.querySelector(`[data-hq="${CSS.escape(id)}"]`);if(i)i.focus()},60)}
+  else if(act==='hodone'&&b.dataset.k==='v'){if(!canMark()){toast('Primero abrí el día');return}if(SELLER()&&marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}
+    const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const medio=q('hm').value,quien=q('hq').value.trim(),dijo=q('hd').value.trim(),otros=q('ho').value.trim();
+    if(!quien||!dijo){toast('Completá con quién hablaste y qué te dijeron');(quien?q('hd'):q('hq')).focus();return}
+    b.blur();callf[id]=false;send('agregarNota',[Date.now().toString(36)+'c',id,a.n,today(),now(),'LLAMADO ('+medio+') — Habló con: '+quien+'. Le dijeron: '+dijo+(otros?'. Otros: '+otros:'')]);
+    send('guardarVisita',[id,a.n,'v',today()+' '+now(),Date.now()]);for(const k of 'qdom')delete draft[k+id];toast('Llamado registrado');if(SELLER())checkFin()}
   else if(act==='hodone'){if(!canMark()){toast('Primero abrí el día');return}
     const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const medio=q('hm').value,quien=q('hq').value.trim(),dijo=q('hd').value.trim(),otros=q('ho').value.trim();
     if(!quien||!dijo){toast('Completá con quién hablaste y qué te dijeron');(quien?q('hd'):q('hq')).focus();return}
@@ -518,29 +582,35 @@ document.addEventListener('click',e=>{
   else if(act==='alta'){send('editarAgencia',[id,{activa:true,baja_motivo:null,baja_fecha:null,modificado:today()+' '+now()+' · '+(SES&&SES.email||'')}]);toast('Agencia activa de nuevo')}
 });
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-uact]');if(!b)return;const uid=b.dataset.uact;
-  const cod=document.querySelector(`[data-ucod="${CSS.escape(uid)}"]`).value.trim().toUpperCase(),rol=document.querySelector(`[data-urol="${CSS.escape(uid)}"]`).value;
+  const cod=document.querySelector(`[data-ucod="${CSS.escape(uid)}"]`).value.trim().toUpperCase(),rol=document.querySelector(`[data-urol="${CSS.escape(uid)}"]`).value,tipo=document.querySelector(`[data-utipo="${CSS.escape(uid)}"]`).value;
   const old=(PERF.find(p=>p.user_id===uid)||{}).codigo||'';
   b.disabled=true;try{
     if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
-    await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol})});
+    await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol,tipo})});
     toast(old&&cod&&old!==cod?'Código cambiado: '+old+' ahora es '+cod+', con todos sus datos':'Usuario guardado');load()}
   catch(err){toast('No se pudo guardar: '+err.message)}finally{b.disabled=false}});
 $('vend').onchange=e=>{VEND=e.target.value;LS.set('visitas.vend',VEND);loaded=false;refilter();render()};
 $('edate').onchange=renderEquipo;
-document.addEventListener('input',e=>{const ds=e.target.dataset||{};if(ds.draft)draft[ds.draft]=e.target.value;if(ds.hq)draft['q'+ds.hq]=e.target.value;if(ds.hd)draft['d'+ds.hd]=e.target.value;if(ds.ho)draft['o'+ds.ho]=e.target.value});
+document.addEventListener('input',e=>{const ds=e.target.dataset||{};if(ds.draft)draft[ds.draft]=e.target.value;if(ds.hq)draft['q'+ds.hq]=e.target.value;if(ds.hd)draft['d'+ds.hd]=e.target.value;if(ds.ho)draft['o'+ds.ho]=e.target.value;if(ds.hm)draft['m'+ds.hm]=e.target.value});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)render()},250));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;render();window.scrollTo(0,0)});
 $('prev').onclick=()=>setDay(ho?cur:cur-1);$('next').onclick=()=>setDay(ho?cur:cur+1);$('day').onchange=e=>{if(e.target.value==='ho'){ho=true;render();window.scrollTo(0,0)}else setDay(+e.target.value)};
-function goParte(){$('pday').value=cur;$('pdate').value=today();view='parte';render();window.scrollTo(0,0)}
+function goParte(){$('pday').value='all';$('pdate').value=today();view='parte';render();window.scrollTo(0,0)}
 function modal(title,text,body){$('mtitle').textContent=title;$('mtext').textContent=text;$('mbody').innerHTML=body;$('modal').hidden=false}
 const closeModal=()=>{$('modal').hidden=true};
-function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado');goParte()}
+function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado: ya podés enviar el parte');goParte()}
+function enviarParte(){const r=buildReport('all',today());if(!r.t){toast('No hay nada para el parte');return}
+  if(PRUEBA){setParte(r.date,r.ruta,r.t,r.vend,'prueba');render();toast('Modo prueba: el parte no se envía de verdad');return}
+  if(mailCfg()){send('mailParte',[r.vend,r.date,r.ruta,r.t]);toast('Enviando parte…');return}
+  const para=AJ.partes_para||'';if(!para){toast('Falta configurar a quién se envía el parte');return}
+  send('guardarParte',[r.date,r.ruta,r.t,r.vend,'desde la app de correo']);
+  location.href='mailto:'+para.replace(/\s/g,'')+'?subject='+encodeURIComponent('Parte '+r.vend+' '+r.date.split('-').reverse().join('/'))+'&body='+encodeURIComponent(r.t)}
 function checkFin(){if(ho)return;const d=D.dias[cur];if(!d)return;const l=act(byDay[dayKey(d)]);if(!l.length||!l.every(a=>marked(a.id)||st(a.id).st==='hp'))return;
   const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>i!==cur&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
   modal('Terminaste '+short(d),'¿Querés cerrar el día o seguir con otro routing?',`<div class="row"><button class="primary" data-m="cerrar">Cerrar el día</button><button data-m="otro">Seguir con otro routing</button></div>
    <div id="motro" hidden><label class="f">Elegí el routing<select id="mdia" style="display:block;width:100%;min-height:44px;margin-top:4px">${hoOpt()}${otros.map(([x,i])=>`<option value="${i}">${esc(short(x))} · ${esc(x.zona)} (${act(byDay[dayKey(x)]).filter(a=>!marked(a.id)).length} pendientes)</option>`).join('')}</select></label>
    <div class="row"><button class="primary" data-m="ir">Ir a ese routing</button></div></div>`)}
-const hoOpt=()=>{const n=ALL.filter(a=>st(a.id).st==='hp').length;return n?`<option value="ho">Home office (${n} en la lista)</option>`:''};
+const hoOpt=()=>{if(TEL())return '';const n=ALL.filter(a=>st(a.id).st==='hp').length;return n?`<option value="ho">Home office (${n} en la lista)</option>`:''};
 $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target.id==='modal')closeModal();return}
   const m=b.dataset.m;if(m==='cerrar')cerrarDia();else if(m==='otro'){$('motro').hidden=false}
   else if(m==='ir'){const v=$('mdia').value;closeModal();if(v==='ho'){ho=true;render();window.scrollTo(0,0)}else if(v!=='')setDay(+v)}});
@@ -548,6 +618,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b
   if(j==='abrir'){send('abrirDia',[VEND,today(),now()]);toast('Día abierto')}
   else if(j==='reabrir'){send('reabrirDia',[VEND,today()]);toast('Día reabierto')}
   else if(j==='parte')goParte();
+  else if(j==='enviar')enviarParte();
   else if(j==='cerrar'){modal('¿Cerrar el día?','Se arma el parte del día. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
     $('mbody').querySelector('[data-m="x"]').onclick=closeModal}});
 $('pini').onclick=()=>{modal('¿Empezar el modo prueba?','Vas a usar el routing de '+(VEND||'el vendedor')+' como si fueras él: abrir el día, marcar visitas, notas, home office y parte. Nada se guarda en la base y el vendedor no ve nada. Al terminar, todo vuelve a como estaba.','<div class="row"><button class="primary" id="pok">Empezar prueba</button><button id="pno">Cancelar</button></div>');
@@ -561,6 +632,7 @@ $('pdate').onchange=renderParte;$('pday').onchange=renderParte;
 $('q').oninput=renderBuscar;
 $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;$('chips').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderBuscar()};
 $('copy').onclick=()=>{const t=buildReport().t;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Parte copiado'),()=>{const rg=document.createRange();rg.selectNodeContents($('report'));const s=getSelection();s.removeAllRanges();s.addRange(rg);toast('Texto seleccionado: copialo')})};
+$('sendp').onclick=()=>{const b=$('sendp');if(parteEnviado(today())&&parteEnviado(today())!=='en cola'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Enviar de nuevo? Tocá otra vez';setTimeout(()=>{b.dataset.sure='';renderParte()},4000);return}b.dataset.sure='';enviarParte()};
 $('savep').onclick=()=>{const r=buildReport();if(!r.t)return;send('guardarParte',[r.date,r.ruta,r.t,r.vend]);toast('Parte guardado')};
 $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=true;$('lerr').hidden=true;
   try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';load()}
@@ -585,9 +657,23 @@ function adminInit(){
   if(!ADMIN)return;
   {const z=$('zvend'),pz=z.value;z.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');if(VENDS.includes(pz))z.value=pz;if(!$('zdesde').value)$('zdesde').value=today()}
   const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
+  for(const [i,k] of [['ajpara','partes_para'],['ajsvc','emailjs_service'],['ajtpl','emailjs_template'],['ajkey','emailjs_key']]){const el=$(i);if(!el.dataset.dirty)el.value=AJ[k]||''}
+  rTipo();
 }
+const esTel=v=>((PERF.find(p=>p.codigo===v)||{}).tipo)==='telefonico';
+let rLast='';
+function rTipo(){const v=$('rvend').value,t=esTel(v);$('rtipo').textContent=t?v+' es telefónico: no se ubica en el mapa, la lista se arma por localidad. Conviene unas 25 agencias por día. La columna Teléfono es opcional pero recomendada.':'';
+  if(v!==rLast){rLast=v;$('rper').value=t?25:7}}
+$('rvend').onchange=rTipo;
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#ajpara,#ajsvc,#ajtpl,#ajkey'))e.target.dataset.dirty='1'});
+$('ajsave').onclick=async()=>{const b=$('ajsave');b.disabled=true;
+  const rows=[['partes_para','ajpara'],['emailjs_service','ajsvc'],['emailjs_template','ajtpl'],['emailjs_key','ajkey']].map(([clave,i])=>({clave,valor:$(i).value.trim()}));
+  try{await api('ajustes?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
+    rows.forEach(r=>AJ[r.clave]=r.valor);['ajpara','ajsvc','ajtpl','ajkey'].forEach(i=>delete $(i).dataset.dirty);
+    $('ajmsg').textContent=mailCfg()?'Guardado. El parte va a salir solo por mail.':'Guardado. Faltan datos de EmailJS: por ahora el parte se abre en la app de correo.';load()}
+  catch(err){$('ajmsg').textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
 $('nvform').onsubmit=async e=>{e.preventDefault();const b=$('nvbtn');b.disabled=true;
-  try{await api('rpc/crear_vendedor',{method:'POST',body:JSON.stringify({p_email:$('nvmail').value.trim(),p_clave:$('nvpass').value,p_codigo:$('nvcod').value.trim(),p_rol:$('nvrol').value})});
+  try{await api('rpc/crear_vendedor',{method:'POST',body:JSON.stringify({p_email:$('nvmail').value.trim(),p_clave:$('nvpass').value,p_codigo:$('nvcod').value.trim(),p_rol:$('nvrol').value,p_tipo:$('nvtipo').value})});
     toast('Usuario creado');$('nvmsg').textContent='Listo: '+$('nvmail').value.trim()+' ya puede entrar con la contraseña que pusiste.';$('nvform').reset();load()}
   catch(err){$('nvmsg').textContent='No se pudo crear: '+err.message}finally{b.disabled=false}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-upw]');if(!b)return;const uid=b.dataset.upw,inp=document.querySelector(`[data-upass="${CSS.escape(uid)}"]`);
@@ -611,14 +697,14 @@ async function readFile(file){
   const names=wb.SheetNames;const pick=names.find(n=>norm(n)==='ruteo')||names.find(n=>{const r=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});return (r[0]||[]).some(h=>/agencia|nombre/.test(norm(h)))})||names[0];
   return X.utils.sheet_to_json(wb.Sheets[pick],{header:1,raw:true,defval:''});
 }
-const COLS={n:['agencia','nombre de agencia','nombre','razon social','empresa'],d:['domicilio','direccion','calle'],l:['localidad','ciudad','partido','zona/localidad'],b:['barrio','barrio (caba)'],e:['email','mail','correo','e-mail'],
+const COLS={tel:['telefono','tel','tel.','celular','whatsapp','telefonos','telefono/celular'],n:['agencia','nombre de agencia','nombre','razon social','empresa'],d:['domicilio','direccion','calle'],l:['localidad','ciudad','partido','zona/localidad'],b:['barrio','barrio (caba)'],e:['email','mail','correo','e-mail'],
   sem:['semana'],dia:['dia'],o:['orden'],lat:['latitud','lat'],lng:['longitud','lng','lon'],zona:['zona']};
-function mapRows(rows){
+function mapRows(rows,tel){
   let hi=rows.findIndex(r=>r.some(h=>COLS.n.includes(norm(h).trim())));if(hi<0)throw new Error('No encontré la columna "Agencia" (o "Nombre") en el archivo.');
   const H=rows[hi].map(h=>norm(h).trim()),ix={};for(const [k,names] of Object.entries(COLS))ix[k]=H.findIndex(h=>names.includes(h));
-  if(ix.d<0)throw new Error('No encontré la columna "Domicilio" (o "Dirección").');
+  if(ix.d<0&&!tel)throw new Error('No encontré la columna "Domicilio" (o "Dirección").');
   const g=(r,k)=>ix[k]>=0?String(r[ix[k]]??'').trim():'';
-  return rows.slice(hi+1).map(r=>({n:g(r,'n'),d:g(r,'d'),l:g(r,'l'),b:g(r,'b'),e:g(r,'e'),sem:g(r,'sem'),dia:g(r,'dia'),o:+g(r,'o')||0,lat:parseFloat(g(r,'lat').replace(',','.')),lng:parseFloat(g(r,'lng').replace(',','.')),zona:g(r,'zona')}))
+  return rows.slice(hi+1).map(r=>({n:g(r,'n'),d:g(r,'d'),l:g(r,'l'),b:g(r,'b'),e:g(r,'e'),sem:g(r,'sem'),dia:g(r,'dia'),o:+g(r,'o')||0,lat:parseFloat(g(r,'lat').replace(',','.')),lng:parseFloat(g(r,'lng').replace(',','.')),zona:g(r,'zona'),tel:g(r,'tel')}))
     .filter(a=>a.n);
 }
 // Ubicar direcciones con OpenStreetMap (1 por segundo, como pide su servicio gratuito)
@@ -650,10 +736,12 @@ function agrupar(pts,per){const R=pts.slice(),groups=[];
   return order.map(i=>ordenar(groups[i]))}
 const moda=l=>{const m={};l.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
 const mapsAddr=a=>[cleanDom(a.d),a.l,'Buenos Aires'].filter(Boolean).join(', ');
-function armarDias(groups,vend,preset){
+function armarDias(groups,vend,preset,tel){
   const dias=[],ags=[];groups.forEach((g,i)=>{const sem=preset?g[0].sem:'Semana '+(Math.floor(i/5)+1),dia=preset?g[0].dia:DIAS_SEM[i%5];let km=0;const largos=[];
-    g.forEach((a,k)=>{const m=k&&a.lat!=null&&g[k-1].lat!=null?Math.round(hav(g[k-1],a)):null;if(m)km+=m;if(m>2000)largos.push(k+' y '+(k+1));
+    g.forEach((a,k)=>{const m=!tel&&k&&a.lat!=null&&g[k-1].lat!=null?Math.round(hav(g[k-1],a)):null;if(m)km+=m;if(m>2000)largos.push(k+' y '+(k+1));
       ags.push({...a,sem,dia,o:k+1,m,t:k?(m>2000?'Conviene transporte':'A pie'):''})});
+    if(tel){g.forEach(a=>{if(!isFinite(a.lat))a.lat=a.lng=null});const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.slice(0,6).join(', ')+(locs.length>6?' y otras':''),agencias:g.length,km:null,link_maps:null,aviso:null});
+      ags.forEach(x=>{if(x.sem===sem&&x.dia===dia){x.m=null;x.t=''}});return}
     const w=g.slice(1,-1).map(mapsAddr).join('|');
     const link='https://www.google.com/maps/dir/?api=1&travelmode=walking&origin='+encodeURIComponent(mapsAddr(g[0]))+'&destination='+encodeURIComponent(mapsAddr(g[g.length-1]))+(w?'&waypoints='+encodeURIComponent(w):'');
     const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.join(', '),agencias:g.length,km:Math.round(km/100)/10,link_maps:link,aviso:largos.length?'Tiene tramos de más de 2 km: conviene colectivo, tren o auto entre '+largos.join(', '):null})});
@@ -678,22 +766,25 @@ function zPreview(){const v=$('zvend').value,todo=$('ztodo').checked,d=todo?'':$
 $('zgo').onclick=zPreview;$('ztodo').onchange=e=>{$('zdesde').disabled=e.target.checked};
 let RT=null,cancel=false;
 $('rgo').onclick=async()=>{
-  const f=$('rfile').files[0],vend=$('rvend').value,per=Math.max(3,Math.min(12,+$('rper').value||7));
+  const f=$('rfile').files[0],vend=$('rvend').value,tel=esTel(vend),per=tel?Math.max(5,Math.min(80,+$('rper').value||25)):Math.max(3,Math.min(12,+$('rper').value||7));
   if(!vend){toast('Elegí el vendedor');return}if(!f){toast('Elegí el archivo');return}
   $('rprev').innerHTML='';$('rsave').hidden=true;RT=null;cancel=false;$('rgo').disabled=true;$('rcancel').hidden=false;const P=$('rprog');
   try{
-    P.textContent='Leyendo el archivo…';const list=mapRows(await readFile(f));if(!list.length)throw new Error('El archivo no tiene agencias.');
-    const preset=list.every(a=>a.sem&&a.dia&&a.o&&isFinite(a.lat)&&isFinite(a.lng));
+    P.textContent='Leyendo el archivo…';const list=mapRows(await readFile(f),tel);if(!list.length)throw new Error('El archivo no tiene agencias.');
+    const preset=list.every(a=>a.sem&&a.dia&&a.o&&(tel||isFinite(a.lat)&&isFinite(a.lng)));
     let groups,sin=[],aprox=0;
-    if(preset){const by={};list.forEach(a=>(by[a.sem+'|'+a.dia]??=[]).push(a));groups=Object.values(by).map(g=>g.sort((a,b)=>a.o-b.o))}
+    if(tel&&!preset){const L=list.slice().sort((a,b)=>norm(a.zona||a.l).localeCompare(norm(b.zona||b.l))||norm(a.l).localeCompare(norm(b.l))||norm(a.n).localeCompare(norm(b.n)));
+      groups=[];for(let i=0;i<L.length;i+=per)groups.push(L.slice(i,i+per));
+      if(groups.length>1&&groups[groups.length-1].length<Math.ceil(per/3))groups[groups.length-2].push(...groups.pop())}
+    else if(preset){const by={};list.forEach(a=>(by[a.sem+'|'+a.dia]??=[]).push(a));groups=Object.values(by).map(g=>g.sort((a,b)=>a.o-b.o))}
     else{const ok=[];for(let i=0;i<list.length;i++){if(cancel)throw new Error('Cancelado');const a=list[i];
         P.textContent=`Ubicando direcciones en el mapa: ${i+1} de ${list.length} (tarda cerca de 1 segundo cada una)…`;
         const p=await ubicar(a);if(p){a.lat=p.lat;a.lng=p.lng;a.como=p.como;if(/aprox/.test(p.como))aprox++;ok.push(a)}else sin.push(a)}
       groups=ok.length?agrupar(ok,per):[]}
-    const {dias,ags}=armarDias(groups,vend,preset);
+    const {dias,ags}=armarDias(groups,vend,preset,tel);
     RT={vend,dias,ags,sin};
     P.textContent=`Listo: ${ags.length} agencias en ${dias.length} días`+(aprox?`, ${aprox} ubicadas en forma aproximada`:'')+(sin.length?`, ${sin.length} sin ubicar (quedan en "Sin dirección")`:'')+'. Revisalo y tocá Guardar.';
-    $('rprev').innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th>Zona</th><th class="n">Agencias</th><th class="n">Km</th></tr></thead><tbody>${dias.map(d=>`<tr><td>${esc(d.semana.replace('Semana ','S'))} · ${esc(d.dia)}</td><td>${esc(d.localidades)}</td><td class="n">${d.agencias}</td><td class="n">${String(d.km).replace('.',',')}</td></tr>`).join('')}</tbody></table></div>`
+    $('rprev').innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th>Zona</th><th class="n">Agencias</th><th class="n">Km</th></tr></thead><tbody>${dias.map(d=>`<tr><td>${esc(d.semana.replace('Semana ','S'))} · ${esc(d.dia)}</td><td>${esc(d.localidades)}</td><td class="n">${d.agencias}</td><td class="n">${d.km==null?'-':String(d.km).replace('.',',')}</td></tr>`).join('')}</tbody></table></div>`
       +(sin.length?`<p class="hint">Sin ubicar: ${sin.map(a=>esc(a.n)).join(', ')}</p>`:'')
       +(VENDS.includes(vend)&&RAW.ags.some(a=>a.vend===vend)?`<p class="aviso">${esc(vend)} ya tiene un routing. Al guardar se reemplaza: las visitas y notas se conservan, y las agencias que no estén en el archivo nuevo quedan dadas de baja.</p>`:'');
     $('rsave').hidden=false;
@@ -705,10 +796,10 @@ $('rsave').onclick=async()=>{if(!RT)return;const b=$('rsave');b.disabled=true;co
     const mineOld=RAW.ags.filter(a=>a.vend===vend),otherIds=new Set(RAW.ags.filter(a=>a.vend!==vend).map(a=>a.id));
     const mkId=a=>{let id=slug(a.n+'-'+a.l)||'agencia';if(otherIds.has(id))id=(id+'-'+slug(vend)).slice(0,70);let k=id,i=2;while(used.has(k))k=id+'-'+i++;used.add(k);return k};
     const row=(a,sd)=>({id:mkId(a),vendedor:vend,semana:sd?null:a.sem,dia:sd?null:a.dia,orden:sd?null:a.o,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,
-      metros:sd?null:a.m,tramo:sd?null:(a.t||null),lat:sd?null:a.lat,lng:sd?null:a.lng,sin_direccion:!!sd,activa:true,baja_motivo:null,baja_fecha:null,modificado:'Routing cargado '+stamp});
+      metros:sd?null:a.m,tramo:sd?null:(a.t||null),lat:sd?null:a.lat,lng:sd?null:a.lng,sin_direccion:!!sd,telefono:a.tel||null,activa:true,baja_motivo:null,baja_fecha:null,modificado:'Routing cargado '+stamp});
     ags.forEach(a=>rows.push(row(a,false)));sin.forEach(a=>rows.push(row(a,true)));
     const keep=new Set(rows.map(r=>r.id));
-    mineOld.filter(a=>!keep.has(a.id)&&!a.baja).forEach(a=>rows.push({id:a.id,vendedor:vend,semana:a.sem||null,dia:a.dia||null,orden:a.o??null,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,metros:a.m??null,tramo:a.t||null,lat:a.lat??null,lng:a.lng??null,sin_direccion:!!a.sd,activa:false,baja_motivo:'No está en el routing nuevo',baja_fecha:today(),modificado:stamp}));
+    mineOld.filter(a=>!keep.has(a.id)&&!a.baja).forEach(a=>rows.push({id:a.id,vendedor:vend,semana:a.sem||null,dia:a.dia||null,orden:a.o??null,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,metros:a.m??null,tramo:a.t||null,lat:a.lat??null,lng:a.lng??null,sin_direccion:!!a.sd,telefono:a.tel||null,activa:false,baja_motivo:'No está en el routing nuevo',baja_fecha:today(),modificado:stamp}));
     P.textContent='Guardando…';
     await api('dias?vendedor=eq.'+encodeURIComponent(vend),{method:'DELETE',headers:{Prefer:'return=minimal'}});
     for(let i=0;i<rows.length;i+=100)await api('agencias?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows.slice(i,i+100))});
