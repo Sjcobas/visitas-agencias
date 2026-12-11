@@ -80,7 +80,8 @@ nav{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
 details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}details.pt summary{cursor:pointer;font-weight:600}details.pt pre{white-space:pre-wrap;font:14px/1.5 inherit;margin:8px 0 0;overflow-wrap:anywhere}
 .urow{display:grid;grid-template-columns:minmax(0,1fr) 110px 130px auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.urow input,.urow select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);padding:0 8px;font-size:16px;color:var(--ink)}
 @media(max-width:600px){.urow{grid-template-columns:1fr 1fr}.urow span{grid-column:1/-1}}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto}.box{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:8px 0}.box a{color:var(--route);text-decoration:underline;cursor:pointer}.box input[type=file]{padding-top:8px}
+.urow{grid-template-columns:minmax(0,1fr) 100px 130px auto!important}.urow .pw{grid-column:1/-1;display:flex;gap:6px}.urow .pw input{flex:1}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -124,7 +125,24 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
     <h2>Partes guardados</h2><div id="epartes"></div>
     <h2>Bajas y cambios de dirección</h2><div id="ecambios"></div>
     <h2>Usuarios</h2><div id="eusers"></div>
-    <p class="hint">Para sumar un vendedor: creá el usuario en Supabase (Authentication → Users → Add user) y después asignale acá un código y el rol.</p>
+    <h2>Nuevo vendedor</h2>
+    <form id="nvform" class="box">
+      <label class="f">Email<input id="nvmail" type="email" required autocomplete="off"></label>
+      <label class="f">Contraseña (mínimo 6 caracteres)<input id="nvpass" type="text" required minlength="6" autocomplete="off"></label>
+      <label class="f">Código de vendedor<input id="nvcod" placeholder="Ej: GCA2" autocomplete="off"></label>
+      <label class="f">Rol<select id="nvrol"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select></label>
+      <div class="row"><button class="primary" id="nvbtn">Crear usuario</button></div><p class="sub" id="nvmsg"></p>
+    </form>
+    <h2>Cargar routing desde Excel</h2>
+    <div class="box">
+      <label class="f">Vendedor<select id="rvend"></select></label>
+      <label class="f">Agencias por día<input id="rper" type="number" min="3" max="12" value="7"></label>
+      <label class="f">Archivo Excel (.xlsx) o CSV<input id="rfile" type="file" accept=".xlsx,.xls,.csv"></label>
+      <p class="hint">Necesita las columnas <b>Agencia</b>, <b>Domicilio</b> y <b>Localidad</b>. Email y Barrio son opcionales. La app ubica cada dirección en el mapa, arma días cercanos y los ordena para ir a pie. Si el archivo ya trae Semana, Día, Orden, Latitud y Longitud, se respeta ese orden. <a id="rtpl">Bajar planilla modelo</a></p>
+      <div class="row"><button class="primary" id="rgo">Armar routing</button><button id="rcancel" hidden>Cancelar</button></div>
+      <p class="sub" id="rprog" role="status"></p><div id="rprev"></div>
+      <div class="row"><button class="primary" id="rsave" hidden>Guardar routing</button></div>
+    </div>
   </section>
 </main>
 <nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="buscar" aria-current="false">Buscar</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
@@ -240,7 +258,7 @@ async function load(){
   }
 }
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
-const mapsLink=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a.sd||!a.d?a.n+' agencia de viajes '+a.l:a.d+', '+a.l+', Buenos Aires');
+const mapsLink=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(!a.d?a.n+' agencia de viajes '+a.l:a.d+', '+a.l+', Buenos Aires');
 
 function card(a,num,showDay){
   const r=st(a.id),o=open[a.id];
@@ -348,7 +366,7 @@ function renderParte(){
   $('dl').href=dlUrl;$('dl').download='parte-visitas-'+r.date+'.txt';
 }
 function render(){
-  const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input')){pendingRender=true;return}
+  const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
   pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;
   $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?'Hoja de ruta a pie':view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
@@ -366,7 +384,8 @@ function renderEquipo(){
   $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
   const ch=RAW.ags.filter(a=>a.baja||a.da).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
   $('ecambios').innerHTML=ch.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Agencia</th><th>Vendedor</th><th>Cambio</th><th>Cuándo</th></tr></thead><tbody>${ch.map(a=>`<tr><td>${esc(a.n)}</td><td>${esc(a.vend)}</td><td>${a.baja?'Baja'+(a.bm?': '+esc(a.bm):''):'Nueva dirección: '+esc(a.d)+', '+esc(a.l)+' (antes '+esc(a.da)+')'}</td><td>${esc(a.mod)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Ninguna agencia dada de baja ni con dirección cambiada.</p>';
-  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><button data-uact="${esc(p.user_id)}">Guardar</button></div>`).join('');
+  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
+  adminInit();
 }
 function setDay(i){if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
 
@@ -432,6 +451,129 @@ $('sync').onclick=()=>{load();toast('Actualizando…')};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
 window.addEventListener('online',flush);setInterval(flush,30000);
 const mapObs=new ResizeObserver(()=>{if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});mapObs.observe($('fig'));
+
+// ===== Administrador: nuevos vendedores y carga de routings desde Excel =====
+const DIAS_SEM=['Lunes','Martes','Miércoles','Jueves','Viernes'];
+const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function adminInit(){
+  if(!ADMIN)return;
+  const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
+}
+$('nvform').onsubmit=async e=>{e.preventDefault();const b=$('nvbtn');b.disabled=true;
+  try{await api('rpc/crear_vendedor',{method:'POST',body:JSON.stringify({p_email:$('nvmail').value.trim(),p_clave:$('nvpass').value,p_codigo:$('nvcod').value.trim(),p_rol:$('nvrol').value})});
+    toast('Usuario creado');$('nvmsg').textContent='Listo: '+$('nvmail').value.trim()+' ya puede entrar con la contraseña que pusiste.';$('nvform').reset();load()}
+  catch(err){$('nvmsg').textContent='No se pudo crear: '+err.message}finally{b.disabled=false}};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-upw]');if(!b)return;const uid=b.dataset.upw,inp=document.querySelector(`[data-upass="${CSS.escape(uid)}"]`);
+  if(!inp.value||inp.value.length<6){toast('La contraseña nueva tiene que tener 6 caracteres o más');return}
+  b.disabled=true;try{await api('rpc/cambiar_clave',{method:'POST',body:JSON.stringify({p_user:uid,p_clave:inp.value})});inp.value='';toast('Contraseña cambiada')}catch(err){toast('No se pudo: '+err.message)}finally{b.disabled=false}});
+
+// Planilla modelo
+{const csv='Agencia,Domicilio,Localidad,Barrio,Email\nEJEMPLO VIAJES,Av. Siempre Viva 742,Lanús,,contacto@ejemplo.com\n';
+ const a=$('rtpl');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download='planilla_routing.csv'}
+
+let XL=null;
+function loadXLSX(){if(window.XLSX)return Promise.resolve(window.XLSX);if(XL)return XL;
+  XL=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{XL=null;rej(new Error('No se pudo cargar el lector de Excel. Revisá la conexión o guardá el archivo como CSV.'))};document.head.appendChild(s)});return XL}
+function parseCSV(txt){const rows=[];let row=[],f='',q=false;const sep=(txt.split('\n')[0].match(/;/g)||[]).length>(txt.split('\n')[0].match(/,/g)||[]).length?';':',';
+  for(let i=0;i<txt.length;i++){const c=txt[i];if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===sep){row.push(f);f=''}else if(c==='\n'){row.push(f.replace(/\r$/,''));rows.push(row);row=[];f=''}else f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()))}
+async function readFile(file){
+  if(/\.csv$/i.test(file.name))return parseCSV((await file.text()).replace(/^﻿/,''));
+  const X=await loadXLSX();const wb=X.read(await file.arrayBuffer(),{type:'array'});
+  const names=wb.SheetNames;const pick=names.find(n=>norm(n)==='ruteo')||names.find(n=>{const r=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});return (r[0]||[]).some(h=>/agencia|nombre/.test(norm(h)))})||names[0];
+  return X.utils.sheet_to_json(wb.Sheets[pick],{header:1,raw:true,defval:''});
+}
+const COLS={n:['agencia','nombre de agencia','nombre','razon social','empresa'],d:['domicilio','direccion','calle'],l:['localidad','ciudad','partido','zona/localidad'],b:['barrio','barrio (caba)'],e:['email','mail','correo','e-mail'],
+  sem:['semana'],dia:['dia'],o:['orden'],lat:['latitud','lat'],lng:['longitud','lng','lon'],zona:['zona']};
+function mapRows(rows){
+  let hi=rows.findIndex(r=>r.some(h=>COLS.n.includes(norm(h).trim())));if(hi<0)throw new Error('No encontré la columna "Agencia" (o "Nombre") en el archivo.');
+  const H=rows[hi].map(h=>norm(h).trim()),ix={};for(const [k,names] of Object.entries(COLS))ix[k]=H.findIndex(h=>names.includes(h));
+  if(ix.d<0)throw new Error('No encontré la columna "Domicilio" (o "Dirección").');
+  const g=(r,k)=>ix[k]>=0?String(r[ix[k]]??'').trim():'';
+  return rows.slice(hi+1).map(r=>({n:g(r,'n'),d:g(r,'d'),l:g(r,'l'),b:g(r,'b'),e:g(r,'e'),sem:g(r,'sem'),dia:g(r,'dia'),o:+g(r,'o')||0,lat:parseFloat(g(r,'lat').replace(',','.')),lng:parseFloat(g(r,'lng').replace(',','.')),zona:g(r,'zona')}))
+    .filter(a=>a.n);
+}
+// Ubicar direcciones con OpenStreetMap (1 por segundo, como pide su servicio gratuito)
+const GC=LS.get('visitas.geo',{});
+async function geo(q){if(q in GC)return GC[q];
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&accept-language=es&q='+encodeURIComponent(q));
+  if(!r.ok)throw new Error('El servicio de mapas no respondió');const j=await r.json();const v=j[0]?{lat:+j[0].lat,lng:+j[0].lon}:null;GC[q]=v;LS.set('visitas.geo',GC);await sleep(1100);return v}
+const cleanDom=d=>d.replace(/\b(n[°º]|nro\.?|numero)\s*/gi,'').replace(/\s+(e\/|entre)\s.*$/i,'').replace(/\s+\d+\s*[°º].*$/,'').replace(/\s+(pb|p\.b\.)\b.*$/i,'').replace(/\b(piso|of\.?|oficina|local|dpto\.?|depto\.?)\b.*$/i,'').replace(/\s+/g,' ').trim();
+async function ubicar(a){const prov=/caba|capital federal|ciudad aut/i.test(a.l)?'Ciudad Autónoma de Buenos Aires':'Buenos Aires';const d=cleanDom(a.d);
+  if(d){let p=await geo(`${d}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Dirección'};
+    if(/^calle\s/i.test(d)){p=await geo(`${d.replace(/^calle\s+/i,'')}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Dirección'}}
+    const st=d.replace(/\s+\d+\s*$/,'');if(st!==d){p=await geo(`${st}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Solo la calle (aproximado)'}}}
+  if(a.l){const p=await geo(`${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Solo la localidad (aproximado)'}}
+  return null}
+// Armar días: grupos cercanos, cada día ordenado para caminar lo menos posible
+function ordenar(pts){if(pts.length<3)return pts.slice();const c={lat:pts.reduce((s,p)=>s+p.lat,0)/pts.length,lng:pts.reduce((s,p)=>s+p.lng,0)/pts.length};
+  let start=pts.reduce((m,p)=>hav(p,c)>hav(m,c)?p:m,pts[0]);const rest=pts.filter(p=>p!==start),path=[start];
+  while(rest.length){const last=path[path.length-1];let bi=0;rest.forEach((p,i)=>{if(hav(last,p)<hav(last,rest[bi]))bi=i});path.push(rest.splice(bi,1)[0])}
+  let better=true;while(better){better=false;for(let i=0;i<path.length-2;i++)for(let k=i+1;k<path.length-1;k++){const a=path[i],b=path[i+1],c2=path[k],d=path[k+1];
+    if(hav(a,c2)+hav(b,d)<hav(a,b)+hav(c2,d)-1){path.splice(i+1,k-i,...path.slice(i+1,k+1).reverse());better=true}}}
+  return path}
+function agrupar(pts,per){const R=pts.slice(),groups=[];
+  while(R.length){const c={lat:R.reduce((s,p)=>s+p.lat,0)/R.length,lng:R.reduce((s,p)=>s+p.lng,0)/R.length};
+    const seed=R.reduce((m,p)=>hav(p,c)>hav(m,c)?p:m,R[0]);R.sort((a,b)=>hav(seed,a)-hav(seed,b));groups.push(R.splice(0,per))}
+  if(groups.length>1&&groups[groups.length-1].length<Math.ceil(per/2)){const last=groups.pop();for(const p of last){let bg=groups[0],bd=1e12;for(const g of groups){const d=Math.min(...g.map(q=>hav(p,q)));if(d<bd&&g.length<per+2){bd=d;bg=g}}bg.push(p)}}
+  const cen=g=>({lat:g.reduce((s,p)=>s+p.lat,0)/g.length,lng:g.reduce((s,p)=>s+p.lng,0)/g.length});const C=groups.map(cen),all=cen(pts);
+  let cur=C.reduce((m,c,i)=>hav(c,all)>hav(C[m],all)?i:m,0);const order=[cur],left=new Set(groups.map((_,i)=>i));left.delete(cur);
+  while(left.size){let b=-1;for(const i of left)if(b<0||hav(C[cur],C[i])<hav(C[cur],C[b]))b=i;order.push(b);left.delete(b);cur=b}
+  return order.map(i=>ordenar(groups[i]))}
+const moda=l=>{const m={};l.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
+const mapsAddr=a=>[cleanDom(a.d),a.l,'Buenos Aires'].filter(Boolean).join(', ');
+function armarDias(groups,vend,preset){
+  const dias=[],ags=[];groups.forEach((g,i)=>{const sem=preset?g[0].sem:'Semana '+(Math.floor(i/5)+1),dia=preset?g[0].dia:DIAS_SEM[i%5];let km=0;const largos=[];
+    g.forEach((a,k)=>{const m=k&&a.lat!=null&&g[k-1].lat!=null?Math.round(hav(g[k-1],a)):null;if(m)km+=m;if(m>2000)largos.push(k+' y '+(k+1));
+      ags.push({...a,sem,dia,o:k+1,m,t:k?(m>2000?'Conviene transporte':'A pie'):''})});
+    const w=g.slice(1,-1).map(mapsAddr).join('|');
+    const link='https://www.google.com/maps/dir/?api=1&travelmode=walking&origin='+encodeURIComponent(mapsAddr(g[0]))+'&destination='+encodeURIComponent(mapsAddr(g[g.length-1]))+(w?'&waypoints='+encodeURIComponent(w):'');
+    const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.join(', '),agencias:g.length,km:Math.round(km/100)/10,link_maps:link,aviso:largos.length?'Tiene tramos de más de 2 km: conviene colectivo, tren o auto entre '+largos.join(', '):null})});
+  return {dias,ags}}
+
+let RT=null,cancel=false;
+$('rgo').onclick=async()=>{
+  const f=$('rfile').files[0],vend=$('rvend').value,per=Math.max(3,Math.min(12,+$('rper').value||7));
+  if(!vend){toast('Elegí el vendedor');return}if(!f){toast('Elegí el archivo');return}
+  $('rprev').innerHTML='';$('rsave').hidden=true;RT=null;cancel=false;$('rgo').disabled=true;$('rcancel').hidden=false;const P=$('rprog');
+  try{
+    P.textContent='Leyendo el archivo…';const list=mapRows(await readFile(f));if(!list.length)throw new Error('El archivo no tiene agencias.');
+    const preset=list.every(a=>a.sem&&a.dia&&a.o&&isFinite(a.lat)&&isFinite(a.lng));
+    let groups,sin=[],aprox=0;
+    if(preset){const by={};list.forEach(a=>(by[a.sem+'|'+a.dia]??=[]).push(a));groups=Object.values(by).map(g=>g.sort((a,b)=>a.o-b.o))}
+    else{const ok=[];for(let i=0;i<list.length;i++){if(cancel)throw new Error('Cancelado');const a=list[i];
+        P.textContent=`Ubicando direcciones en el mapa: ${i+1} de ${list.length} (tarda cerca de 1 segundo cada una)…`;
+        const p=await ubicar(a);if(p){a.lat=p.lat;a.lng=p.lng;a.como=p.como;if(/aprox/.test(p.como))aprox++;ok.push(a)}else sin.push(a)}
+      groups=ok.length?agrupar(ok,per):[]}
+    const {dias,ags}=armarDias(groups,vend,preset);
+    RT={vend,dias,ags,sin};
+    P.textContent=`Listo: ${ags.length} agencias en ${dias.length} días`+(aprox?`, ${aprox} ubicadas en forma aproximada`:'')+(sin.length?`, ${sin.length} sin ubicar (quedan en "Sin dirección")`:'')+'. Revisalo y tocá Guardar.';
+    $('rprev').innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th>Zona</th><th class="n">Agencias</th><th class="n">Km</th></tr></thead><tbody>${dias.map(d=>`<tr><td>${esc(d.semana.replace('Semana ','S'))} · ${esc(d.dia)}</td><td>${esc(d.localidades)}</td><td class="n">${d.agencias}</td><td class="n">${String(d.km).replace('.',',')}</td></tr>`).join('')}</tbody></table></div>`
+      +(sin.length?`<p class="hint">Sin ubicar: ${sin.map(a=>esc(a.n)).join(', ')}</p>`:'')
+      +(VENDS.includes(vend)&&RAW.ags.some(a=>a.vend===vend)?`<p class="aviso">${esc(vend)} ya tiene un routing. Al guardar se reemplaza: las visitas y notas se conservan, y las agencias que no estén en el archivo nuevo quedan dadas de baja.</p>`:'');
+    $('rsave').hidden=false;
+  }catch(err){P.textContent=err.message}finally{$('rgo').disabled=false;$('rcancel').hidden=true}
+};
+$('rcancel').onclick=()=>{cancel=true};
+$('rsave').onclick=async()=>{if(!RT)return;const b=$('rsave');b.disabled=true;const P=$('rprog');
+  try{const {vend,dias,ags,sin}=RT,stamp=today()+' '+now()+' · '+(SES&&SES.email||''),used=new Set(),rows=[];
+    const mineOld=RAW.ags.filter(a=>a.vend===vend),otherIds=new Set(RAW.ags.filter(a=>a.vend!==vend).map(a=>a.id));
+    const mkId=a=>{let id=slug(a.n+'-'+a.l)||'agencia';if(otherIds.has(id))id=(id+'-'+slug(vend)).slice(0,70);let k=id,i=2;while(used.has(k))k=id+'-'+i++;used.add(k);return k};
+    const row=(a,sd)=>({id:mkId(a),vendedor:vend,semana:sd?null:a.sem,dia:sd?null:a.dia,orden:sd?null:a.o,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,
+      metros:sd?null:a.m,tramo:sd?null:(a.t||null),lat:sd?null:a.lat,lng:sd?null:a.lng,sin_direccion:!!sd,activa:true,baja_motivo:null,baja_fecha:null,modificado:'Routing cargado '+stamp});
+    ags.forEach(a=>rows.push(row(a,false)));sin.forEach(a=>rows.push(row(a,true)));
+    const keep=new Set(rows.map(r=>r.id));
+    mineOld.filter(a=>!keep.has(a.id)&&!a.baja).forEach(a=>rows.push({id:a.id,vendedor:vend,semana:a.sem||null,dia:a.dia||null,orden:a.o??null,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,metros:a.m??null,tramo:a.t||null,lat:a.lat??null,lng:a.lng??null,sin_direccion:!!a.sd,activa:false,baja_motivo:'No está en el routing nuevo',baja_fecha:today(),modificado:stamp}));
+    P.textContent='Guardando…';
+    await api('dias?vendedor=eq.'+encodeURIComponent(vend),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+    for(let i=0;i<rows.length;i+=100)await api('agencias?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows.slice(i,i+100))});
+    await api('dias',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(dias)});
+    P.textContent=`Routing de ${vend} guardado: ${ags.length} agencias en ${dias.length} días.`;$('rsave').hidden=true;$('rprev').innerHTML='';RT=null;$('rfile').value='';
+    VEND=vend;LS.set('visitas.vend',vend);loaded=false;LS.set('visitas.dia','');await load();
+  }catch(err){P.textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
 
 const cached=LS.get('visitas.cache',null);if(cached&&cached.ags){try{setData(cached)}catch(e){}}
 render();load();
