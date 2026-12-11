@@ -93,13 +93,16 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 .jb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:14px 0 4px}.jb.need{border-color:var(--route);background:light-dark(#fdeef6,#3a1428)}.jb b{font-size:17px}
 button:disabled{opacity:.55;cursor:not-allowed}.on-h{background:#2f5f8a;border-color:#2f5f8a;color:#fff}.stop.h{border-color:#2f5f8a;background:light-dark(#e6eef6,#14283a)}.h .num{background:#2f5f8a}.stop.hp{border-color:#2f5f8a;border-style:dashed}
 .ho label.f input,.ho label.f select,.ho label.f textarea{display:block;width:100%;margin-top:4px}.ho label.f input,.ho label.f select{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}.ho textarea{min-height:70px}
+.pbanner{position:sticky;top:0;z-index:15;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#f2b705;color:#13242e;padding:8px max(4vw,14px);font-size:15px}.pbanner button{min-height:36px;padding:4px 12px;background:#13242e;color:#fff;border-color:#13242e}
+body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px,light-dark(#f7e7a6,#3a3412) 18px 36px)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<div id="pbar2" class="pbanner" hidden><span><b>Modo prueba</b> · Estás usando el routing como el vendedor. Nada se guarda.</span><button id="pfin">Terminar prueba</button></div>
 <header>
-  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h1>Visitas a agencias</h1><span style="display:flex;gap:6px;align-items:center"><button class="sync" id="sync" style="min-height:32px;padding:2px 8px;border:0;background:transparent">Cargando…</button><button id="salir" style="min-height:36px;padding:4px 12px;font-size:14px" hidden>Salir</button></span></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h1>Visitas a agencias</h1><span style="display:flex;gap:6px;align-items:center"><button class="sync" id="sync" style="min-height:32px;padding:2px 8px;border:0;background:transparent">Cargando…</button><button id="pini" style="min-height:36px;padding:4px 12px;font-size:14px" hidden>Modo prueba</button><button id="salir" style="min-height:36px;padding:4px 12px;font-size:14px" hidden>Salir</button></span></div>
   <p class="sub" id="hsub">Hoja de ruta a pie</p>
   <div class="hctl"><label class="vendbar" id="vendbar" hidden>Viendo a<select id="vend" aria-label="Vendedor"></select></label>
   <div class="daybar" id="daybar"><button id="prev" aria-label="Día anterior">‹</button><select id="day" aria-label="Día del recorrido"></select><button id="next" aria-label="Día siguiente">›</button></div></div>
@@ -224,7 +227,7 @@ function setData(raw){
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
   S={};for(const [id,v] of Object.entries(raw.vis||{}))S[id]={...v,notes:[]};
   for(const [id,l] of Object.entries(raw.notas||{}))(S[id]??={st:'',at:'',u:0,notes:[]}).notes=l.slice();
-  Q.forEach(applyLocal);
+  Q.forEach(applyLocal);if(PRUEBA&&ADMIN)QP.forEach(applyLocal);else if(PRUEBA){PRUEBA=false;QP=[];LS.set('visitas.prueba',false);LS.set('visitas.pcola',[])}
   refilter();
 }
 function refilter(){
@@ -245,7 +248,9 @@ const done=id=>{const s=st(id).st;return s==='v'||s==='h'};
 const marked=id=>['v','x','h'].includes(st(id).st);
 let JOR=[],ho=false;
 const jor=()=>JOR.find(j=>j.vendedor===VEND&&j.fecha===today())||null;
-const canMark=()=>ADMIN||(jor()&&jor().estado==='abierta');
+let PRUEBA=!!LS.get('visitas.prueba',false),QP=LS.get('visitas.pcola',[]);if(!Array.isArray(QP))QP=[];
+const SELLER=()=>!ADMIN||PRUEBA;
+const canMark=()=>!SELLER()||(jor()&&jor().estado==='abierta');
 const st=id=>S[id]||{st:'',at:'',u:0,notes:[]};
 function applyLocal(op){
   const [f,a]=[op.f,op.a];
@@ -260,8 +265,8 @@ function applyLocal(op){
   else if(f==='agregarNota'){const r=S[a[1]]??={st:'',at:'',u:0,notes:[]};if(!r.notes.some(n=>n.nid===a[0]))r.notes.push({nid:a[0],d:a[3],t:a[4],x:a[5]})}
   else if(f==='borrarNota'){for(const r of Object.values(S))r.notes=r.notes.filter(n=>n.nid!==a[0])}
 }
-function send(f,a){const op={f,a};Q.push(op);LS.set('visitas.cola',Q);applyLocal(op);cacheAll();render();flush()}
-function cacheAll(){if(!RAW)return;LS.set('visitas.cache',{...RAW,vis:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,{st:v.st,at:v.at,u:v.u}])),notas:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,v.notes]))})}
+function send(f,a){const op={f,a};if(PRUEBA){QP.push(op);LS.set('visitas.pcola',QP);applyLocal(op);render();return}Q.push(op);LS.set('visitas.cola',Q);applyLocal(op);cacheAll();render();flush()}
+function cacheAll(){if(!RAW||PRUEBA)return;LS.set('visitas.cache',{...RAW,vis:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,{st:v.st,at:v.at,u:v.u}])),notas:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,v.notes]))})}
 async function flush(){
   if(busy||!Q.length||!DB||!SES){syncLabel();return}
   busy=true;syncLabel();const op=Q[0];
@@ -271,7 +276,7 @@ async function flush(){
     else if(e.bad){Q.shift();LS.set('visitas.cola',Q);toast('No se pudo guardar un cambio: '+e.message);flush()}
     else syncLabel('Sin conexión: se guarda cuando vuelva la señal')}
 }
-function syncLabel(t){$('sync').textContent=t||(!DB?'Falta configurar la base':!SES?'Falta ingresar':Q.length?'Guardando '+Q.length+'…':'Guardado ✓')}
+function syncLabel(t){$('sync').textContent=t||(PRUEBA?'Prueba: sin guardar':!DB?'Falta configurar la base':!SES?'Falta ingresar':Q.length?'Guardando '+Q.length+'…':'Guardado ✓')}
 async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
@@ -284,7 +289,7 @@ async function load(){
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
       notas:{}};
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
-    LS.set('visitas.cache',raw);setData(raw);
+    if(!PRUEBA)LS.set('visitas.cache',raw);setData(raw);
     const msg=!ME?'Tu usuario no tiene perfil todavía: falta correr la actualización de la base.':(!ADMIN&&!ME.codigo)?'Tu usuario todavía no tiene una ruta asignada. Pedile al administrador que te asigne un código de vendedor.':'';
     $('err').hidden=!msg;$('err').textContent=msg;render();flush();
   }catch(e){
@@ -297,7 +302,7 @@ const mapsLink=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURICo
 
 function card(a,num,showDay){
   const r=st(a.id),o=open[a.id];
-  const cls=a.baja?'baja':['v','x','h','hp'].includes(r.st)?r.st:'';const lock=!ADMIN&&marked(a.id),noOpen=!canMark();
+  const cls=a.baja?'baja':['v','x','h','hp'].includes(r.st)?r.st:'';const lock=SELLER()&&marked(a.id),noOpen=!canMark();
   const loc=esc(a.l||'')+(a.b?' ('+esc(a.b)+')':'');
   let leg='';if(!showDay&&a.m&&a.o>1)leg=`<p class="leg">${a.m>=1000?(a.m/1000).toFixed(1).replace('.',',')+' km':a.m+' m'} desde la anterior${a.t==='Conviene transporte'?' · conviene transporte':''}</p>`;
   const tag=showDay?(a.sd?'<span class="tag">Sin dirección cargada</span>':`<span class="tag">${esc(short(a))}</span>`):'';
@@ -370,7 +375,7 @@ function fillDays(){
 }
 function renderJornada(){
   const j=jor(),el=$('jbar');const hm=s=>s?esc(s):'';
-  if(ADMIN){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
+  if(!SELLER()){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
   if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b><br><small>Queda registrada la hora de apertura.</small></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
   else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span>Día abierto a las <b>${hm(j.apertura)}</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
   else el.innerHTML=`<div class="jb"><span>Día cerrado: <b>${hm(j.apertura)}</b> a <b>${hm(j.cierre)}</b></span><span style="display:flex;gap:6px"><button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`;
@@ -444,7 +449,7 @@ function renderParte(){
 function render(){
   const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,.ho input,.ho textarea,.ho select,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
-  pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;
+  pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;$('pini').hidden=!ADMIN||PRUEBA;$('pbar2').hidden=!PRUEBA;document.body.classList.toggle('prueba',PRUEBA);
   $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?'Hoja de ruta a pie':view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
   for(const v of ['ruta','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));
@@ -481,11 +486,11 @@ function markMic(){document.querySelectorAll('.mic').forEach(m=>{const on=m.data
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=BY[id],r=st(id),act=b.dataset.act;if(!a)return;
   if(act==='v'||act==='x'||act==='h'){
-    if(!ADMIN){if(marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}if(!canMark()){toast('Primero abrí el día');return}
+    if(SELLER()){if(marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}if(!canMark()){toast('Primero abrí el día');return}
       if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Confirmás? No se puede cambiar';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';render()}},4000);return}}
     const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
     if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?'Anotá el motivo si querés':'Marcada')}
-    if(!on&&!ADMIN)checkFin()}
+    if(!on&&SELLER())checkFin()}
   else if(act==='hoadd'){send('guardarVisita',[id,a.n,'hp','',Date.now()]);toast('Agregada a home office')}
   else if(act==='hodel'){if(st(id).st!=='hp')return;send('guardarVisita',[id,a.n,'','',Date.now()]);toast('Quitada de home office')}
   else if(act==='hodone'){if(!canMark()){toast('Primero abrí el día');return}
@@ -545,6 +550,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b
   else if(j==='parte')goParte();
   else if(j==='cerrar'){modal('¿Cerrar el día?','Queda registrada la hora de cierre y se arma el parte. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
     $('mbody').querySelector('[data-m="x"]').onclick=closeModal}});
+$('pini').onclick=()=>{modal('¿Empezar el modo prueba?','Vas a usar el routing de '+(VEND||'el vendedor')+' como si fueras él: abrir el día, marcar visitas, notas, home office y parte. Nada se guarda en la base y el vendedor no ve nada. Al terminar, todo vuelve a como estaba.','<div class="row"><button class="primary" id="pok">Empezar prueba</button><button id="pno">Cancelar</button></div>');
+  $('pno').onclick=closeModal;$('pok').onclick=()=>{closeModal();PRUEBA=true;QP=[];LS.set('visitas.prueba',true);LS.set('visitas.pcola',[]);view='ruta';render();window.scrollTo(0,0);toast('Modo prueba activado')}};
+$('pfin').onclick=()=>{modal('¿Terminar la prueba?','Se descarta todo lo que hiciste en la prueba y el routing vuelve a como estaba.','<div class="row"><button class="primary" id="fok">Terminar y descartar</button><button id="fno">Seguir probando</button></div>');
+  $('fno').onclick=closeModal;$('fok').onclick=()=>{closeModal();PRUEBA=false;QP=[];LS.set('visitas.prueba',false);LS.set('visitas.pcola',[]);open={};mov={};draft={};
+    const c=LS.get('visitas.cache',null);if(c&&c.ags)setData(c);render();load();toast('Prueba terminada: todo volvió a como estaba')}};
 $('gosearch').onclick=()=>{view='buscar';render();window.scrollTo(0,0);setTimeout(()=>$('q').focus(),50)};
 
 $('pdate').onchange=renderParte;$('pday').onchange=renderParte;
@@ -557,7 +567,7 @@ $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=
   catch(err){$('lerr').hidden=false;$('lerr').textContent=err.auth?'Email o contraseña incorrectos':'Sin conexión, probá de nuevo'}finally{bt.disabled=false}};
 function salir(b){
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=Q.length?'Hay '+Q.length+' cambios sin subir. ¿Salir igual?':'¿Salir? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent=b.id==='salir'?'Salir':'Cerrar sesión'},4000);return}
-  SES=null;Q=[];for(const k of ['visitas.sesion','visitas.cache','visitas.cola','visitas.vend','visitas.dia'])LS.set(k,null);location.reload()}
+  SES=null;Q=[];for(const k of ['visitas.sesion','visitas.cache','visitas.cola','visitas.vend','visitas.dia','visitas.prueba','visitas.pcola'])LS.set(k,null);location.reload()}
 $('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir'));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
