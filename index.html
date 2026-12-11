@@ -10,6 +10,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Visitas">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -84,6 +86,9 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 .urow{grid-template-columns:minmax(0,1fr) 100px 130px auto!important}.urow .pw{grid-column:1/-1;display:flex;gap:6px}.urow .pw input{flex:1}
 .hctl{margin-left:auto;width:min(460px,100%)}
 .stop.hl{outline:3px solid var(--route);outline-offset:2px;animation:hl 1.6s ease-out 2}@keyframes hl{50%{outline-color:transparent}}
+#lmap{position:absolute;inset:0;z-index:0}.fig{height:300px}
+.pin{width:28px;height:28px;border-radius:50%;color:#fff;font:800 13px/24px Overpass,system-ui,sans-serif;text-align:center;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.leaflet-popup-content{font:14px/1.4 Overpass,system-ui,sans-serif}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -100,7 +105,7 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
   <section id="v-ruta">
     <div class="prog"><b id="pnum">0/0</b><div class="bar"><i id="pbar" style="width:0"></i></div></div>
     <p class="sub" id="dayinfo"></p>
-    <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg></div>
+    <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg><div id="lmap" hidden></div></div>
     <div id="aviso"></div>
     <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="close">Cerrar el día</button><button id="gosearch">Buscar agencia</button></div>
     <ol class="stops" id="stops"></ol>
@@ -298,7 +303,21 @@ function card(a,num,showDay){
   </div></li>`;
 }
 
+let LM=null,LG=null,LK='';
+function drawLeaflet(list){
+  const pts=(list||[]).filter(a=>a.lat!=null);const el=$('lmap');
+  if(!LM){LM=L.map(el,{scrollWheelZoom:false,zoomControl:true});
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(LM);LG=L.layerGroup().addTo(LM)}
+  LG.clearLayers();if(!pts.length){LM.setView([-34.7,-58.4],10);return}
+  const seen={};const ll=pts.map(a=>{const k=a.lat.toFixed(5)+','+a.lng.toFixed(5),n=seen[k]=(seen[k]||0)+1;return n>1?[a.lat+Math.sin(n*2.1)*0.00012*n,a.lng+Math.cos(n*2.1)*0.00012*n]:[a.lat,a.lng]});
+  L.polyline(ll,{color:'#d6127e',weight:4,dashArray:'8 6',opacity:.85}).addTo(LG);
+  pts.forEach((a,i)=>{const r=st(a.id).st,c=r==='v'?'#1d6b45':r==='x'?'#8a3b12':'#d6127e';
+    const m=L.marker(ll[i],{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${c}">${esc(a.o)}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}).addTo(LG);
+    m.bindPopup(`<b>${esc(a.o)}. ${esc(a.n)}</b><br>${esc(a.d)} · ${esc(a.l)}`)});
+  LM.invalidateSize();const key=pts.map(a=>a.id).join();if(key!==LK){LK=key;LM.fitBounds(L.latLngBounds(ll).pad(0.15),{maxZoom:17})}
+}
 function drawMap(list){
+  if(window.L){$('map').hidden=true;$('lmap').hidden=false;try{drawLeaflet(list);return}catch(e){$('map').hidden=false;$('lmap').hidden=true}}
   const s=$('map'),W=s.clientWidth||320,H=s.clientHeight||220;
   const pts=(list||[]).filter(a=>a.lat!=null);if(!pts.length){s.innerHTML='';return}
   const k=Math.cos(pts[0].lat*Math.PI/180),P=26;
@@ -460,7 +479,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 $('sync').onclick=()=>{load();toast('Actualizando…')};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
 window.addEventListener('online',flush);setInterval(flush,30000);
-const mapObs=new ResizeObserver(()=>{if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});mapObs.observe($('fig'));
+const mapObs=new ResizeObserver(()=>{if(LM){LM.invalidateSize();return}if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});
+window.addEventListener('load',()=>{if(window.L&&view==='ruta')render()});mapObs.observe($('fig'));
 
 // ===== Administrador: nuevos vendedores y carga de routings desde Excel =====
 const DIAS_SEM=['Lunes','Martes','Miércoles','Jueves','Viernes'];
