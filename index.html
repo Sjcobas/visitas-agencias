@@ -152,7 +152,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <div class="box"><label class="f">Vendedor<select id="xvend"></select></label><div class="row"><button class="primary" id="xgo">Bajar Excel de agencias</button></div></div>
     <h2>Altas, bajas y cambios de dirección</h2><div id="ecambios"></div>
     <h2>Usuarios</h2><div id="eusers"></div>
-    <h2>Nuevo vendedor</h2>
+    <h2>Nuevo usuario (vendedor o administrador)</h2>
     <form id="nvform" class="box">
       <label class="f">Email<input id="nvmail" type="email" required autocomplete="off"></label>
       <label class="f">Contraseña (mínimo 6 caracteres)<input id="nvpass" type="text" required minlength="6" autocomplete="off"></label>
@@ -229,7 +229,7 @@ const OPS={
   guardarParte:(fecha,recorrido,texto,vend,enviado)=>api('partes?on_conflict=vendedor,fecha,recorrido',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({fecha,recorrido,texto,vendedor:vend||VEND,usuario:SES&&SES.email,guardado:new Date().toISOString(),...(enviado?{enviado}:{})})}),
   mailParte:async(vend,fecha,recorrido,texto)=>{const c=mailCfg();if(!c)throw Object.assign(new Error('falta configurar el envío por mail'),{bad:true});
     const r=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:c.s,template_id:c.t,user_id:c.k,
-      template_params:{to_email:c.para,vendedor:vend,fecha:fecha.split('-').reverse().join('/'),recorrido,parte:texto,reply_to:SES&&SES.email||''}})});
+      template_params:{to_email:c.para,vendedor:vend,fecha:fecha.split('-').reverse().join('/'),recorrido,parte:texto,parte_html:parteHTML(texto),reply_to:SES&&SES.email||''}})});
     if(!r.ok){const m=await r.text().catch(()=>'');const bad=r.status>=400&&r.status<500;
       if(bad){LS.set('visitas.mailerr',{d:fecha,m:(m||'error '+r.status).slice(0,200)});const p=PARTES.find(p=>p.vendedor===vend&&p.fecha===fecha&&p.recorrido===recorrido);if(p)delete p.enviado;
         Q.push({f:'guardarParte',a:[fecha,recorrido,texto,vend]});LS.set('visitas.cola',Q);setTimeout(render,50)}
@@ -282,6 +282,15 @@ const jor=()=>JOR.find(j=>j.vendedor===VEND&&j.fecha===today())||null;
 let PRUEBA=!!LS.get('visitas.prueba',false),QP=LS.get('visitas.pcola',[]);if(!Array.isArray(QP))QP=[];
 const SELLER=()=>!ADMIN||PRUEBA;
 const TEL=()=>((PERF.find(p=>p.codigo===VEND)||{}).tipo)==='telefonico';
+function parteHTML(t){let h='',box=false;const close=()=>{if(box){h+='</div>';box=false}};
+  for(const raw of t.split('\n')){const ln=raw.trimEnd(),x=esc(ln.trim());
+    if(!ln.trim()){close();continue}
+    if(/^\d+\. /.test(ln)){close();h+='<div style="margin:0 0 12px;padding:10px 14px;border-left:4px solid #d6127e;background:#f7f7f2;border-radius:6px"><div style="font-weight:700;font-size:15px">'+x+'</div>';box=true;continue}
+    if(box){const m=x.match(/^([^:(]{1,20}(?: \([^)]*\))?):(.*)$/);h+='<div style="margin-top:4px;font-size:14px;color:#333">'+(m?'<b>'+m[1]+':</b>'+m[2]:x)+'</div>';continue}
+    if((ln===ln.toUpperCase()&&/[A-ZÁÉÍÓÚÑ]{3}/.test(ln)||/^(RECORRIDO|LISTA) /.test(ln))&&!/^PARTE/.test(ln)){h+='<h3 style="margin:22px 0 10px;font-size:16px;color:#d6127e;border-bottom:1px solid #eee;padding-bottom:4px">'+x+'</h3>';continue}
+    if(/^PARTE/.test(ln)){h+='<h2 style="margin:0 0 6px;font-size:20px">'+x+'</h2>';continue}
+    h+='<div style="font-size:14px;margin:2px 0">'+x+'</div>'}
+  close();return '<div style="font-family:Arial,Helvetica,sans-serif;color:#13242e;width:100%;max-width:680px;line-height:1.45">'+h+'</div>'}
 const mailCfg=()=>{const s=AJ.emailjs_service,t=AJ.emailjs_template,k=AJ.emailjs_key,para=AJ.partes_para;return s&&t&&k&&para?{s,t,k,para}:null};
 function setParte(fecha,recorrido,texto,vend,enviado){vend=vend||VEND;let p=PARTES.find(p=>p.vendedor===vend&&p.fecha===fecha&&p.recorrido===recorrido);
   if(!p){p={fecha,recorrido,vendedor:vend};PARTES.unshift(p)}p.texto=texto;if(enviado)p.enviado=enviado}
@@ -481,7 +490,7 @@ function buildReport(selArg,dateArg){
   const nl=a=>(st(a.id).notes||[]).filter(n=>n.d===date).map(n=>'   Nota ('+n.t+'): '+n.x.replace(/\n/g,'\n   ')).join('\n');
   const addr=a=>T?[a.tel,(a.l||'')+(a.b?' ('+a.b+')':'')].filter(Boolean).join(', '):(a.d?a.d+', ':'')+(a.l||'')+(a.b?' ('+a.b+')':'');
   const listed=new Set();
-  const line=(a,i)=>{listed.add(a.id);const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+' — '+addr(a)+(r.st==='v'||r.st==='h'?' — '+r.at.slice(11):r.st==='x'?' — '+W.xs:'')+(n?'\n'+n:'')};
+  const line=(a,i)=>{listed.add(a.id);const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+'\n   '+(T?'Contacto: ':'Dirección: ')+(addr(a)||'-')+(r.st==='v'||r.st==='h'?'\n   Hora: '+r.at.slice(11):r.st==='x'?'\n   Resultado: '+W.xs:'')+(n?'\n'+n:'')+'\n'};
   const ruta=sel==='all'||sel===''?'Día completo':dias[0].sem+', '+dias[0].dia+' ('+dias[0].zona+')';
   let t=W.tit+'\n'+fmtDate(date)+'\n';if(VEND)t+='Vendedor: '+VEND+(T?' (telefónico)':'')+'\n';
   if(!SELLER()){const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
@@ -618,7 +627,7 @@ function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('
 function enviarParte(){const r=buildReport('all',today());if(!r.t){toast('No hay nada para el parte');return}
   if(PRUEBA){const t='*** PARTE DE PRUEBA (modo prueba del administrador) ***\n\n'+r.t,c=mailCfg();setParte(r.date,r.ruta,r.t,r.vend,'en cola');render();
     if(c){fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:c.s,template_id:c.t,user_id:c.k,
-        template_params:{to_email:c.para,vendedor:r.vend+' (PRUEBA)',fecha:r.date.split('-').reverse().join('/'),recorrido:r.ruta,parte:t,reply_to:SES&&SES.email||''}})})
+        template_params:{to_email:c.para,vendedor:r.vend+' (PRUEBA)',fecha:r.date.split('-').reverse().join('/'),recorrido:r.ruta,parte:t,parte_html:parteHTML(t),reply_to:SES&&SES.email||''}})})
       .then(async x=>{if(!x.ok)throw new Error(await x.text().catch(()=>x.status));setParte(r.date,r.ruta,r.t,r.vend,today()+' '+now()+' (prueba)');render();toast('Parte de prueba enviado por mail')})
       .catch(e=>{const p=PARTES.find(p=>p.vendedor===r.vend&&p.fecha===r.date&&p.recorrido===r.ruta);if(p)delete p.enviado;render();toast('El mail no salió: '+e.message)});return}
     location.href='mailto:'+(AJ.partes_para||'').replace(/\s/g,'')+'?subject='+encodeURIComponent('Parte PRUEBA '+r.vend)+'&body='+encodeURIComponent(t);return}
