@@ -428,7 +428,7 @@ function renderJornada(){
   const j=jor(),el=$('jbar');const hm=s=>s?esc(s):'';
   if(!SELLER()){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
   if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
-  else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span><b>Día abierto</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
+  else if(j.estado==='abierta'){const d=D.dias[cur];el.innerHTML=!ho&&d&&completo(d)?`<div class="jb need"><span><b>Terminaste ${esc(short(d))}</b><br><small>¿Cerrás el día o seguís con otro routing?</small></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="primary" data-j="cerrar">Cerrar el día</button><button data-j="fin">Seguir con otro</button></span></div>`:`<div class="jb"><span><b>Día abierto</b></span><button data-j="cerrar">Cerrar el día</button></div>`}
   else{const sent=parteEnviado(today());el.innerHTML=`<div class="jb"><span><b>Día cerrado</b>${sent?'<br><small>'+(sent==='en cola'?'Parte en camino: sale apenas haya señal':'Parte enviado ✓')+'</small>':''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${sent?'':'<button class="primary" data-j="enviar">Enviar parte</button>'}<button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`}
 }
 const parteEnviado=d=>{const p=PARTES.find(p=>p.vendedor===VEND&&p.fecha===d&&p.enviado);return p?p.enviado:''};
@@ -559,7 +559,7 @@ document.addEventListener('click',e=>{
 }
     const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
     if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?(TEL()?'Anotá algo si querés':'Anotá el motivo si querés'):'Marcada')}
-    if(!on&&SELLER())checkFin()}
+    if(!on&&SELLER())checkFin(a)}
   else if(act==='hoadd'){send('guardarVisita',[id,a.n,'hp','',Date.now()]);toast('Agregada a home office')}
   else if(act==='hodel'){if(st(id).st!=='hp')return;send('guardarVisita',[id,a.n,'','',Date.now()]);toast('Quitada de home office')}
   else if(act==='call'){callf[id]=!callf[id];render();if(callf[id])setTimeout(()=>{const i=document.querySelector(`[data-hq="${CSS.escape(id)}"]`);if(i)i.focus()},60)}
@@ -567,7 +567,7 @@ document.addEventListener('click',e=>{
     const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const medio=q('hm').value,quien=q('hq').value.trim(),dijo=q('hd').value.trim(),otros=q('ho').value.trim();
     if(!quien||!dijo){toast('Completá con quién hablaste y qué te dijeron');(quien?q('hd'):q('hq')).focus();return}
     b.blur();callf[id]=false;send('agregarNota',[Date.now().toString(36)+'c',id,a.n,today(),now(),'LLAMADO ('+medio+') — Habló con: '+quien+'. Le dijeron: '+dijo+(otros?'. Otros: '+otros:'')]);
-    send('guardarVisita',[id,a.n,'v',today()+' '+now(),Date.now()]);for(const k of 'qdom')delete draft[k+id];toast('Llamado registrado');if(SELLER())checkFin()}
+    send('guardarVisita',[id,a.n,'v',today()+' '+now(),Date.now()]);for(const k of 'qdom')delete draft[k+id];toast('Llamado registrado');if(SELLER())checkFin(a)}
   else if(act==='hodone'){if(!canMark()){toast('Primero abrí el día');return}
     const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const medio=q('hm').value,quien=q('hq').value.trim(),dijo=q('hd').value.trim(),otros=q('ho').value.trim();
     if(!quien||!dijo){toast('Completá con quién hablaste y qué te dijeron');(quien?q('hd'):q('hq')).focus();return}
@@ -611,13 +611,20 @@ function modal(title,text,body){$('mtitle').textContent=title;$('mtext').textCon
 const closeModal=()=>{$('modal').hidden=true};
 function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado: ya podés enviar el parte');goParte()}
 function enviarParte(){const r=buildReport('all',today());if(!r.t){toast('No hay nada para el parte');return}
-  if(PRUEBA){setParte(r.date,r.ruta,r.t,r.vend,'prueba');render();toast('Modo prueba: el parte no se envía de verdad');return}
+  if(PRUEBA){const t='*** PARTE DE PRUEBA (modo prueba del administrador) ***\n\n'+r.t,c=mailCfg();setParte(r.date,r.ruta,r.t,r.vend,'en cola');render();
+    if(c){fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:c.s,template_id:c.t,user_id:c.k,
+        template_params:{to_email:c.para,vendedor:r.vend+' (PRUEBA)',fecha:r.date.split('-').reverse().join('/'),recorrido:r.ruta,parte:t,reply_to:SES&&SES.email||''}})})
+      .then(async x=>{if(!x.ok)throw new Error(await x.text().catch(()=>x.status));setParte(r.date,r.ruta,r.t,r.vend,today()+' '+now()+' (prueba)');render();toast('Parte de prueba enviado por mail')})
+      .catch(e=>{const p=PARTES.find(p=>p.vendedor===r.vend&&p.fecha===r.date&&p.recorrido===r.ruta);if(p)delete p.enviado;render();toast('El mail no salió: '+e.message)});return}
+    location.href='mailto:'+(AJ.partes_para||'').replace(/\s/g,'')+'?subject='+encodeURIComponent('Parte PRUEBA '+r.vend)+'&body='+encodeURIComponent(t);return}
   if(mailCfg()){send('mailParte',[r.vend,r.date,r.ruta,r.t]);toast('Enviando parte…');return}
   const para=AJ.partes_para||'';if(!para){toast('Falta configurar a quién se envía el parte');return}
   send('guardarParte',[r.date,r.ruta,r.t,r.vend,'desde la app de correo']);
   location.href='mailto:'+para.replace(/\s/g,'')+'?subject='+encodeURIComponent('Parte '+r.vend+' '+r.date.split('-').reverse().join('/'))+'&body='+encodeURIComponent(r.t)}
-function checkFin(){if(ho)return;const d=D.dias[cur];if(!d)return;const l=act(byDay[dayKey(d)]);if(!l.length||!l.every(a=>marked(a.id)||st(a.id).st==='hp'))return;
-  const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>i!==cur&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
+const completo=d=>{const l=act(byDay[dayKey(d)]);return l.length>0&&l.every(a=>marked(a.id)||st(a.id).st==='hp')};
+function checkFin(ag,force){let d=ag&&ag.sem?D.dias.find(x=>dayKey(x)===dayKey(ag)):null;if(!d){if(ho&&!force)return;d=D.dias[cur]}if(!d)return;if(!completo(d))return;
+  const ci=D.dias.indexOf(d);if(ci>=0&&ci!==cur&&!ho)cur=ci;
+  const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>x!==d&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
   modal('Terminaste '+short(d),'¿Querés cerrar el día o seguir con otro routing?',`<div class="row"><button class="primary" data-m="cerrar">Cerrar el día</button><button data-m="otro">Seguir con otro routing</button></div>
    <div id="motro" hidden><label class="f">Elegí el routing<select id="mdia" style="display:block;width:100%;min-height:44px;margin-top:4px">${hoOpt()}${otros.map(([x,i])=>`<option value="${i}">${esc(short(x))} · ${esc(x.zona)} (${act(byDay[dayKey(x)]).filter(a=>!marked(a.id)).length} pendientes)</option>`).join('')}</select></label>
    <div class="row"><button class="primary" data-m="ir">Ir a ese routing</button></div></div>`)}
@@ -630,6 +637,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b
   else if(j==='reabrir'){send('reabrirDia',[VEND,today()]);toast('Día reabierto')}
   else if(j==='parte')goParte();
   else if(j==='enviar')enviarParte();
+  else if(j==='fin'){checkFin(null,true);const b2=$('mbody').querySelector('[data-m="otro"]');if(b2)b2.click()}
   else if(j==='cerrar'){modal('¿Cerrar el día?','Se arma el parte del día. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
     $('mbody').querySelector('[data-m="x"]').onclick=closeModal}});
 $('pini').onclick=()=>{modal('¿Empezar el modo prueba?','Vas a usar el routing de '+(VEND||'el vendedor')+' como si fueras él: abrir el día, marcar visitas, notas, home office y parte. Nada se guarda en la base y el vendedor no ve nada. Al terminar, todo vuelve a como estaba.','<div class="row"><button class="primary" id="pok">Empezar prueba</button><button id="pno">Cancelar</button></div>');
