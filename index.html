@@ -376,9 +376,9 @@ function fillDays(){
 function renderJornada(){
   const j=jor(),el=$('jbar');const hm=s=>s?esc(s):'';
   if(!SELLER()){el.innerHTML=`<div class="jb"><span>${esc(VEND||'')}: ${j?'día abierto a las <b>'+hm(j.apertura)+'</b>'+(j.cierre?', cerrado a las <b>'+hm(j.cierre)+'</b>':''):'todavía no abrió el día de hoy'}</span></div>`;return}
-  if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b><br><small>Queda registrada la hora de apertura.</small></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
-  else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span>Día abierto a las <b>${hm(j.apertura)}</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
-  else el.innerHTML=`<div class="jb"><span>Día cerrado: <b>${hm(j.apertura)}</b> a <b>${hm(j.cierre)}</b></span><span style="display:flex;gap:6px"><button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`;
+  if(!j)el.innerHTML=`<div class="jb need"><span><b>Abrí el día para empezar</b></span><button class="primary" data-j="abrir">Abrir el día</button></div>`;
+  else if(j.estado==='abierta')el.innerHTML=`<div class="jb"><span><b>Día abierto</b></span><button data-j="cerrar">Cerrar el día</button></div>`;
+  else el.innerHTML=`<div class="jb"><span><b>Día cerrado</b></span><span style="display:flex;gap:6px"><button data-j="parte">Ver parte</button><button data-j="reabrir">Reabrir el día</button></span></div>`;
 }
 function renderHO(){
   const pend=ALL.filter(a=>st(a.id).st==='hp'),hechas=ALL.filter(a=>st(a.id).st==='h'&&st(a.id).at.slice(0,10)===today());
@@ -424,7 +424,7 @@ function buildReport(){
   const ruta=d.sem+', '+d.dia+' ('+d.zona+')';
   let t='PARTE DE VISITAS\n'+fmtDate(date)+'\nRecorrido: '+d.sem+', '+d.dia+' ('+d.zona+': '+d.loc+')\n';
   if(VEND)t+='Vendedor: '+VEND+'\n';
-  {const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
+  if(!SELLER()){const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
   const inR=l.filter(a=>done(a.id)&&vis.includes(a)).length;t+='Hechas del recorrido: '+inR+' de '+l.length+(visF.length?' · fuera de recorrido: '+visF.length:'')+'\n';
   t+='\nVISITADAS\n'+(visR.length?visR.map(line).join('\n'):'Ninguna')+'\n';
   if(visH.length)t+='\nHOME OFFICE\n'+visH.map(line).join('\n')+'\n';
@@ -534,7 +534,7 @@ $('prev').onclick=()=>setDay(ho?cur:cur-1);$('next').onclick=()=>setDay(ho?cur:c
 function goParte(){$('pday').value=cur;$('pdate').value=today();view='parte';render();window.scrollTo(0,0)}
 function modal(title,text,body){$('mtitle').textContent=title;$('mtext').textContent=text;$('mbody').innerHTML=body;$('modal').hidden=false}
 const closeModal=()=>{$('modal').hidden=true};
-function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado a las '+now());goParte()}
+function cerrarDia(){send('cerrarDia',[VEND,today(),now()]);closeModal();toast('Día cerrado');goParte()}
 function checkFin(){if(ho)return;const d=D.dias[cur];if(!d)return;const l=act(byDay[dayKey(d)]);if(!l.length||!l.every(a=>marked(a.id)||st(a.id).st==='hp'))return;
   const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>i!==cur&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
   modal('Terminaste '+short(d),'¿Querés cerrar el día o seguir con otro routing?',`<div class="row"><button class="primary" data-m="cerrar">Cerrar el día</button><button data-m="otro">Seguir con otro routing</button></div>
@@ -545,10 +545,10 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
   const m=b.dataset.m;if(m==='cerrar')cerrarDia();else if(m==='otro'){$('motro').hidden=false}
   else if(m==='ir'){const v=$('mdia').value;closeModal();if(v==='ho'){ho=true;render();window.scrollTo(0,0)}else if(v!=='')setDay(+v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b)return;const j=b.dataset.j;
-  if(j==='abrir'){send('abrirDia',[VEND,today(),now()]);toast('Día abierto a las '+now())}
+  if(j==='abrir'){send('abrirDia',[VEND,today(),now()]);toast('Día abierto')}
   else if(j==='reabrir'){send('reabrirDia',[VEND,today()]);toast('Día reabierto')}
   else if(j==='parte')goParte();
-  else if(j==='cerrar'){modal('¿Cerrar el día?','Queda registrada la hora de cierre y se arma el parte. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
+  else if(j==='cerrar'){modal('¿Cerrar el día?','Se arma el parte del día. Lo que quedó sin visitar sigue pendiente para otro día.','<div class="row"><button class="primary" data-m="cerrar">Sí, cerrar el día</button><button data-m="x">Cancelar</button></div>');
     $('mbody').querySelector('[data-m="x"]').onclick=closeModal}});
 $('pini').onclick=()=>{modal('¿Empezar el modo prueba?','Vas a usar el routing de '+(VEND||'el vendedor')+' como si fueras él: abrir el día, marcar visitas, notas, home office y parte. Nada se guarda en la base y el vendedor no ve nada. Al terminar, todo vuelve a como estaba.','<div class="row"><button class="primary" id="pok">Empezar prueba</button><button id="pno">Cancelar</button></div>');
   $('pno').onclick=closeModal;$('pok').onclick=()=>{closeModal();PRUEBA=true;QP=[];LS.set('visitas.prueba',true);LS.set('visitas.pcola',[]);view='ruta';render();window.scrollTo(0,0);toast('Modo prueba activado')}};
