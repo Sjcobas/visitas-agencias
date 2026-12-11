@@ -82,6 +82,8 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 @media(max-width:600px){.urow{grid-template-columns:1fr 1fr}.urow span{grid-column:1/-1}}
 .scroll{overflow-x:auto}.box{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:8px 0}.box a{color:var(--route);text-decoration:underline;cursor:pointer}.box input[type=file]{padding-top:8px}
 .urow{grid-template-columns:minmax(0,1fr) 100px 130px auto!important}.urow .pw{grid-column:1/-1;display:flex;gap:6px}.urow .pw input{flex:1}
+.hctl{margin-left:auto;width:min(460px,100%)}
+.stop.hl{outline:3px solid var(--route);outline-offset:2px;animation:hl 1.6s ease-out 2}@keyframes hl{50%{outline-color:transparent}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -90,8 +92,8 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
 <header>
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h1>Visitas a agencias</h1><span style="display:flex;gap:6px;align-items:center"><button class="sync" id="sync" style="min-height:32px;padding:2px 8px;border:0;background:transparent">Cargando…</button><button id="salir" style="min-height:36px;padding:4px 12px;font-size:14px" hidden>Salir</button></span></div>
   <p class="sub" id="hsub">Hoja de ruta a pie</p>
-  <label class="vendbar" id="vendbar" hidden>Viendo a<select id="vend" aria-label="Vendedor"></select></label>
-  <div class="daybar" id="daybar"><button id="prev" aria-label="Día anterior">‹</button><select id="day" aria-label="Día del recorrido"></select><button id="next" aria-label="Día siguiente">›</button></div>
+  <div class="hctl"><label class="vendbar" id="vendbar" hidden>Viendo a<select id="vend" aria-label="Vendedor"></select></label>
+  <div class="daybar" id="daybar"><button id="prev" aria-label="Día anterior">‹</button><select id="day" aria-label="Día del recorrido"></select><button id="next" aria-label="Día siguiente">›</button></div></div>
 </header>
 <main>
   <p class="aviso" id="err" hidden></p>
@@ -100,7 +102,7 @@ details.pt{background:var(--card);border:1.5px solid var(--line);border-radius:1
     <p class="sub" id="dayinfo"></p>
     <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg></div>
     <div id="aviso"></div>
-    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="close">Cerrar el día</button></div>
+    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="close">Cerrar el día</button><button id="gosearch">Buscar agencia</button></div>
     <ol class="stops" id="stops"></ol>
   </section>
   <section id="v-buscar" hidden>
@@ -278,13 +280,14 @@ function card(a,num,showDay){
   if(a.baja)return `<li class="stop ${cls}"><div class="num">${num??'·'}</div><div><h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${bajaTxt}
    <div class="acts"><button data-act="alta" data-id="${esc(a.id)}">Volver a activar</button><button data-act="n" data-id="${esc(a.id)}" aria-expanded="${!!o}">Notas${r.notes&&r.notes.length?' ('+r.notes.length+')':''}</button></div>
    ${o?`<div class="notes">${notes||'<p class="hint" style="margin:0">Sin notas.</p>'}</div>`:''}</div></li>`;
-  return `<li class="stop ${cls}"><div class="num">${num??'·'}</div><div>
+  return `<li class="stop ${cls}" data-card="${esc(a.id)}"><div class="num">${num??'·'}</div><div>
   <h3>${esc(a.n)}</h3><p class="addr">${a.d?esc(a.d)+' · ':''}${loc} ${tag}</p>${leg}${daTxt}
   <div class="acts">
    <button data-act="v" data-id="${esc(a.id)}" class="${r.st==='v'?'on-v':''}" aria-pressed="${r.st==='v'}">${r.st==='v'?'✓ Visitada '+esc(r.at.slice(11)):'Marcar visitada'}</button>
    <button data-act="x" data-id="${esc(a.id)}" class="${r.st==='x'?'on-x':''}" aria-pressed="${r.st==='x'}">${r.st==='x'?'No se pudo':'No pude'}</button>
    <button data-act="n" data-id="${esc(a.id)}" aria-expanded="${!!o}">Notas${r.notes&&r.notes.length?' ('+r.notes.length+')':''}</button>
    <a class="btn" href="${esc(mapsLink(a))}" target="_blank" rel="noopener">Cómo llegar</a>
+   ${showDay&&a.sem&&!a.sd?`<button class="primary" data-act="ver" data-id="${esc(a.id)}">Ver su recorrido (${esc(short(a))})</button>`:''}
    <button data-act="mov" data-id="${esc(a.id)}" aria-expanded="${!!mov[a.id]}">Ya no está acá</button>
   </div>${mv}
   ${o?`<div class="notes">${notes||'<p class="hint" style="margin:0 0 8px">Todavía no hay notas.</p>'}
@@ -412,6 +415,8 @@ document.addEventListener('click',e=>{
   else if(act==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Borrar?';return}send('borrarNota',[b.dataset.nid])}
   else if(act==='mic'){if(rec){rec.stop();return}startMic(id)}
   else if(act==='mov'){mov[id]=!mov[id];render()}
+  else if(act==='ver'){const i=D.dias.findIndex(d=>dayKey(d)===dayKey(a));if(i<0){toast('Esa agencia no tiene día asignado');return}
+    view='ruta';setDay(i);setTimeout(()=>{const c=document.querySelector(`[data-card="${CSS.escape(id)}"]`);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl')}},80)}
   else if(act==='dir'){const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const nd=q('dir').value.trim(),nl=q('loc').value.trim();
     if(!nd){toast('Escribí la nueva dirección');return}if(nd===a.d&&nl===a.l){toast('La dirección es la misma');return}
     const old=(a.d?a.d+', ':'')+a.l;b.blur();mov[id]=false;
@@ -437,6 +442,7 @@ document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.draf
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)render()},250));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;render();window.scrollTo(0,0)});
 $('prev').onclick=()=>setDay(cur-1);$('next').onclick=()=>setDay(cur+1);$('day').onchange=e=>setDay(+e.target.value);
+$('gosearch').onclick=()=>{view='buscar';render();window.scrollTo(0,0);setTimeout(()=>$('q').focus(),50)};
 $('close').onclick=()=>{$('pday').value=cur;$('pdate').value=today();view='parte';render();window.scrollTo(0,0)};
 $('pdate').onchange=renderParte;$('pday').onchange=renderParte;
 $('q').oninput=renderBuscar;
