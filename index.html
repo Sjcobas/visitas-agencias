@@ -556,7 +556,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=BY[id],r=st(id),act=b.dataset.act;if(!a)return;
   if(act==='v'||act==='x'||act==='h'){
     if(SELLER()){if(marked(id)){toast('Ya está marcada. Solo el administrador puede cambiarla.');return}if(!canMark()){toast('Primero abrí el día');return}
-      if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Confirmás? No se puede cambiar';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';render()}},4000);return}}
+}
     const on=r.st===act,at=on?'':today()+' '+now();send('guardarVisita',[id,a.n,on?'':act,at,Date.now()]);
     if(!on){if(act==='x')open[id]=true;toast(act==='v'?'Visitada a las '+now():act==='x'?(TEL()?'Anotá algo si querés':'Anotá el motivo si querés'):'Marcada')}
     if(!on&&SELLER())checkFin()}
