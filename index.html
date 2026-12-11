@@ -156,9 +156,9 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <form id="nvform" class="box">
       <label class="f">Email<input id="nvmail" type="email" required autocomplete="off"></label>
       <label class="f">Contraseña (mínimo 6 caracteres)<input id="nvpass" type="text" required minlength="6" autocomplete="off"></label>
-      <label class="f">Código de vendedor<input id="nvcod" placeholder="Ej: GCA2" autocomplete="off"></label>
+      <label class="f" id="nvcodl">Código de vendedor<input id="nvcod" placeholder="Ej: GCA2" autocomplete="off"></label>
       <label class="f">Rol<select id="nvrol"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select></label>
-      <label class="f">Tipo de vendedor<select id="nvtipo"><option value="presencial">Presencial (visitas a pie)</option><option value="telefonico">Telefónico (llamados)</option></select></label>
+      <label class="f" id="nvtipol">Tipo de vendedor<select id="nvtipo"><option value="presencial">Presencial (visitas a pie)</option><option value="telefonico">Telefónico (llamados)</option></select></label>
       <div class="row"><button class="primary" id="nvbtn">Crear usuario</button></div><p class="sub" id="nvmsg"></p>
     </form>
     <h2>Envío de partes por mail</h2>
@@ -548,7 +548,7 @@ function renderEquipo(){
   $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}${p.enviado?' · enviado '+esc(p.enviado):''}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
   const ch=RAW.ags.filter(a=>a.baja||a.da||/^Agregada/.test(a.mod)).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
   $('ecambios').innerHTML=ch.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Agencia</th><th>Vendedor</th><th>Cambio</th><th>Cuándo</th></tr></thead><tbody>${ch.map(a=>`<tr><td>${esc(a.n)}</td><td>${esc(a.vend)}</td><td>${a.baja?'Baja'+(a.bm?': '+esc(a.bm):''):!a.da?'Agencia agregada ('+esc(short(a))+')':'Nueva dirección: '+esc(a.d)+', '+esc(a.l)+' (antes '+esc(a.da)+')'}</td><td>${esc(a.mod)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Ninguna agencia dada de baja ni con dirección cambiada.</p>';
-  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><select data-utipo="${esc(p.user_id)}" aria-label="Tipo de vendedor"><option value="presencial">Presencial</option><option value="telefonico"${p.tipo==='telefonico'?' selected':''}>Telefónico</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
+  $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><select data-utipo="${esc(p.user_id)}" aria-label="Tipo de vendedor" style="${p.rol==='admin'?'visibility:hidden':''}"><option value="presencial">Presencial</option><option value="telefonico"${p.tipo==='telefonico'?' selected':''}>Telefónico</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
   adminInit();
 }
 function setDay(i){ho=false;if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
@@ -707,9 +707,11 @@ $('ajsave').onclick=async()=>{const b=$('ajsave');b.disabled=true;
     rows.forEach(r=>AJ[r.clave]=r.valor);['ajpara','ajsvc','ajtpl','ajkey'].forEach(i=>delete $(i).dataset.dirty);
     $('ajmsg').textContent=mailCfg()?'Guardado. El parte va a salir solo por mail.':'Guardado. Faltan datos de EmailJS: por ahora el parte se abre en la app de correo.';load()}
   catch(err){$('ajmsg').textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
+$('nvrol').onchange=()=>{const ad=$('nvrol').value==='admin';$('nvcodl').hidden=ad;$('nvtipol').hidden=ad};
+document.addEventListener('change',e=>{const u=e.target.dataset&&e.target.dataset.urol;if(!u)return;const t=document.querySelector(`[data-utipo="${CSS.escape(u)}"]`);if(t)t.style.visibility=e.target.value==='admin'?'hidden':''});
 $('nvform').onsubmit=async e=>{e.preventDefault();const b=$('nvbtn');b.disabled=true;
-  try{await api('rpc/crear_vendedor',{method:'POST',body:JSON.stringify({p_email:$('nvmail').value.trim(),p_clave:$('nvpass').value,p_codigo:$('nvcod').value.trim(),p_rol:$('nvrol').value,p_tipo:$('nvtipo').value})});
-    toast('Usuario creado');$('nvmsg').textContent='Listo: '+$('nvmail').value.trim()+' ya puede entrar con la contraseña que pusiste.';$('nvform').reset();load()}
+  try{await api('rpc/crear_vendedor',{method:'POST',body:JSON.stringify({p_email:$('nvmail').value.trim(),p_clave:$('nvpass').value,p_codigo:$('nvrol').value==='admin'?'':$('nvcod').value.trim(),p_rol:$('nvrol').value,p_tipo:$('nvtipo').value})});
+    toast('Usuario creado');$('nvmsg').textContent='Listo: '+$('nvmail').value.trim()+' ya puede entrar con la contraseña que pusiste.';$('nvform').reset();$('nvrol').onchange();load()}
   catch(err){$('nvmsg').textContent='No se pudo crear: '+err.message}finally{b.disabled=false}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-upw]');if(!b)return;const uid=b.dataset.upw,inp=document.querySelector(`[data-upass="${CSS.escape(uid)}"]`);
   if(!inp.value||inp.value.length<6){toast('La contraseña nueva tiene que tener 6 caracteres o más');return}
