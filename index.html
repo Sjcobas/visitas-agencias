@@ -117,7 +117,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <p class="sub" id="dayinfo"></p>
     <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg><div id="lmap" hidden></div></div>
     <div id="aviso"></div>
-    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="gosearch">Buscar agencia</button></div>
+    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="gosearch">Buscar agencia</button><button id="addag2">Agregar agencia</button></div>
     </div>
     <ol class="stops" id="stops"></ol>
   </section>
@@ -294,7 +294,7 @@ function applyLocal(op){
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
     if('domicilio' in p)ag.d=p.domicilio||'';if('localidad' in p)ag.l=p.localidad||'';if('lat' in p)ag.lat=p.lat;if('lng' in p)ag.lng=p.lng;
     if('activa' in p)ag.baja=!p.activa;if('baja_motivo' in p)ag.bm=p.baja_motivo||'';if('baja_fecha' in p)ag.bf=p.baja_fecha||'';
-    if('dir_anterior' in p)ag.da=p.dir_anterior||'';if('modificado' in p)ag.mod=p.modificado||'';return}
+    if('dir_anterior' in p)ag.da=p.dir_anterior||'';if('orden' in p){ag.o=p.orden;refilter()}if('modificado' in p)ag.mod=p.modificado||'';return}
   if(f==='guardarVisita'){const r=S[a[0]]??={st:'',at:'',u:0,notes:[]};if((a[4]||0)>=(r.u||0)){r.st=a[2];r.at=a[3];r.u=a[4]}}
   else if(f==='agregarNota'){const r=S[a[1]]??={st:'',at:'',u:0,notes:[]};if(!r.notes.some(n=>n.nid===a[0]))r.notes.push({nid:a[0],d:a[3],t:a[4],x:a[5]})}
   else if(f==='borrarNota'){for(const r of Object.values(S))r.notes=r.notes.filter(n=>n.nid!==a[0])}
@@ -847,20 +847,44 @@ $('bkgo').onclick=async()=>{const b=$('bkgo');b.disabled=true;$('bkmsg').textCon
     const ok=await libro(sheets,'respaldo-visitas-'+today());
     if(ok){LS.set('visitas.respaldo',today());$('bkwarn').hidden=true;$('bkmsg').textContent='Copia bajada: '+T.map(t=>data[t].length+' '+t).join(', ')}}
   catch(err){$('bkmsg').textContent='No se pudo: '+err.message}finally{b.disabled=false}};
+const fmtM=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m/10)*10+' m';
+// Opciones de routing para una agencia nueva: por cercanía (presencial) o por localidad (telefónico o sin ubicar)
+function sugerirDias(p,loc){const out=[];
+  D.dias.forEach((d,i)=>{const l=act(byDay[dayKey(d)]).slice().sort((a,b)=>(a.o||0)-(b.o||0)),pts=l.filter(a=>a.lat!=null);
+    if(p&&pts.length){let best=1e12,pos=pts.length;for(let k=0;k<=pts.length;k++){const A=pts[k-1],B=pts[k];const c=(A?hav(A,p):0)+(B?hav(p,B):0)-(A&&B?hav(A,B):0);if(c<best){best=c;pos=k}}
+      const near=pts.reduce((m,a)=>hav(a,p)<hav(m,p)?a:m,pts[0]);const after=pos?pts[pos-1]:null;
+      out.push({i,score:best,o:after?after.o+1:(pts[0].o||1),txt:`a ${fmtM(hav(near,p))} de ${esc(near.n)} · suma ${fmtM(best)} de caminata · quedaría ${after?'después de '+esc(after.n):'primera'}`,n:l.length})}
+    else if(!p){const k=l.filter(a=>norm(a.l)===norm(loc)).length;if(k)out.push({i,score:-k,o:Math.max(0,...l.map(a=>a.o||0))+1,txt:`${k} agencia${k>1?'s':''} de ${esc(loc)}`,n:l.length})}});
+  return out.sort((x,y)=>x.score-y.score||x.n-y.n).slice(0,3)}
+$('addag2').onclick=()=>$('addag').click();
 $('addag').onclick=()=>{if(!VEND){toast('Elegí un vendedor');return}if(!D.dias.length){toast('Todavía no hay routing para agregarla');return}const T=TEL();
   const f=(id,l,ph='',t='text')=>`<label class="f">${l}<input id="${id}" type="${t}" placeholder="${ph}" autocomplete="off" style="display:block;width:100%;min-height:44px;margin-top:4px"></label>`;
-  modal('Agregar agencia','Se suma al final del '+(T?'día':'recorrido')+' que elijas.',f('naN','Nombre de la agencia *')+f('naD','Domicilio'+(T?'':' *'),'Calle y número')+f('naL','Localidad *')+f('naB','Barrio (CABA)')+f('naE','Email','','email')+f('naT','Teléfono','','tel')
-    +`<label class="f">${T?'Día de llamados':'Routing'}<select id="naR" style="display:block;width:100%;min-height:44px;margin-top:4px">${D.dias.map((d,i)=>`<option value="${i}"${i===cur?' selected':''}>${esc(short(d))} · ${esc(d.zona)}</option>`).join('')}</select></label>
-    <div class="row"><button class="primary" id="naok">Agregar</button><button id="nano">Cancelar</button></div><p class="sub" id="namsg"></p>`);
-  $('nano').onclick=closeModal;
-  $('naok').onclick=async()=>{const v=i=>$(i).value.trim(),n=v('naN'),d=v('naD'),l=v('naL');
+  modal('Nueva agencia','Completá los datos y te digo en qué '+(T?'día de llamados':'routing')+' conviene ponerla.',f('naN','Nombre de la agencia *')+f('naD','Domicilio'+(T?'':' *'),'Calle y número')+f('naL','Localidad *')+f('naB','Barrio (CABA)')+f('naE','Email','','email')+f('naT','Teléfono','','tel')
+    +`<div class="row"><button class="primary" id="nasug">Ver dónde conviene</button><button id="nano">Cancelar</button></div><p class="sub" id="namsg" role="status"></p><div id="naopts"></div>`);
+  $('nano').onclick=closeModal;let P=null,SUG=[];
+  const v=i=>$(i).value.trim();
+  ['naD','naL'].forEach(i=>$(i).addEventListener('input',()=>{$('naopts').innerHTML='';P=null}));
+  $('nasug').onclick=async()=>{const n=v('naN'),d=v('naD'),l=v('naL');
     if(!n||!l||(!T&&!d)){$('namsg').textContent='Completá nombre, '+(T?'':'domicilio y ')+'localidad.';return}
-    const dd=D.dias[+$('naR').value],list=byDay[dayKey(dd)]||[],o=Math.max(0,...list.map(a=>a.o||0))+1;
-    const b=$('naok');b.disabled=true;let lat=null,lng=null;
-    if(!T&&d){$('namsg').textContent='Ubicando la dirección en el mapa…';try{const p=await Promise.race([ubicar({d,l}),sleep(8000).then(()=>null)]);if(p){lat=p.lat;lng=p.lng}}catch(e){}}
-    const row={id:(slug(n+'-'+l)||'agencia')+'-'+Date.now().toString(36).slice(-5),vendedor:VEND,semana:dd.sem,dia:dd.dia,orden:o,nombre:n,domicilio:d||null,localidad:l,barrio:v('naB')||null,email:v('naE')||null,telefono:v('naT')||null,
-      metros:null,tramo:null,lat,lng,sin_direccion:false,activa:true,modificado:'Agregada '+today()+' '+now()+' · '+(SES&&SES.email||'')};
-    closeModal();send('agregarAgencia',[row]);toast('Agencia agregada a '+short(dd)+(T||lat!=null?'':' (sin ubicar en el mapa)'))}};
+    const b=$('nasug');b.disabled=true;P=null;
+    if(!T){$('namsg').textContent='Ubicando la dirección en el mapa…';try{P=await Promise.race([ubicar({d,l}),sleep(10000).then(()=>null)])}catch(e){}}
+    SUG=sugerirDias(P,l);b.disabled=false;
+    $('namsg').textContent=T?'':P?(/aprox/.test(P.como||'')?'La ubiqué en forma aproximada ('+P.como.toLowerCase()+').':'Dirección ubicada.'):'No pude ubicar la dirección en el mapa: te sugiero por localidad.';
+    if(!T&&!P)SUG=sugerirDias(null,l);
+    $('naopts').innerHTML=`<p style="margin:12px 0 4px"><b>${SUG.length?'Dónde conviene ponerla':'No encontré un '+(T?'día':'routing')+' con agencias cerca: elegí uno'}</b></p>`
+      +SUG.map((o,k)=>`<label class="box" style="display:flex;gap:10px;align-items:flex-start;margin:6px 0;cursor:pointer"><input type="radio" name="nar" value="${k}" ${k?'':'checked'} style="width:22px;height:22px;min-height:0;margin-top:2px"><span><b>${esc(short(D.dias[o.i]))} · ${esc(D.dias[o.i].zona)}</b>${k?'':' <span class="tag">(recomendado)</span>'}<br><small>${o.txt} · hoy tiene ${o.n}</small></span></label>`).join('')
+      +`<label class="box" style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="radio" name="nar" value="otro" ${SUG.length?'':'checked'} style="width:22px;height:22px;min-height:0"><span style="flex:1">Otro: <select id="naR" style="width:100%;min-height:40px">${D.dias.map((d,i)=>`<option value="${i}"${i===cur?' selected':''}>${esc(short(d))} · ${esc(d.zona)}</option>`).join('')}</select></span></label>
+      <div class="row"><button class="primary" id="naok">Agregar agencia</button></div>`;
+    $('naopts').scrollIntoView({behavior:'smooth',block:'start'});
+    $('naR').onchange=()=>{const r=document.querySelector('input[name=nar][value=otro]');if(r)r.checked=true};
+    $('naok').onclick=()=>{const sel=(document.querySelector('input[name=nar]:checked')||{}).value;let i,o;
+      if(sel==null||sel==='otro'){i=+$('naR').value;o=null}else{({i,o}=SUG[+sel])}
+      const dd=D.dias[i],list=act(byDay[dayKey(dd)]||[]),max=Math.max(0,...(byDay[dayKey(dd)]||[]).map(a=>a.o||0));if(o==null)o=max+1;
+      const row={id:(slug(n+'-'+l)||'agencia')+'-'+Date.now().toString(36).slice(-5),vendedor:VEND,semana:dd.sem,dia:dd.dia,orden:o,nombre:v('naN'),domicilio:v('naD')||null,localidad:v('naL'),barrio:v('naB')||null,email:v('naE')||null,telefono:v('naT')||null,
+        metros:null,tramo:null,lat:P?P.lat:null,lng:P?P.lng:null,sin_direccion:false,activa:true,modificado:'Agregada '+today()+' '+now()+' · '+(SES&&SES.email||'')};
+      if(o<=max)(byDay[dayKey(dd)]||[]).filter(a=>(a.o||0)>=o).forEach(a=>send('editarAgencia',[a.id,{orden:(a.o||0)+1}]));
+      closeModal();send('agregarAgencia',[row]);toast('Agencia agregada a '+short(dd));
+      const k=D.dias.findIndex(x=>dayKey(x)===dayKey(dd));if(k>=0){view='ruta';setDay(k)}}}};
 
 // ===== Subir Excel actualizado: compara con lo que hay y reacomoda agencias y días =====
 const semN=s=>+String(s||'').replace(/\D/g,'')||999,diaN=d=>{const i=DIAS_SEM.map(norm).indexOf(norm(d));return i<0?9:i};
