@@ -162,7 +162,7 @@ const now=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes(
 const fmtDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'numeric',year:'numeric'})};
 const dayKey=d=>d.sem+'|'+d.dia;
 const short=d=>d.sem.replace('Semana ','S')+' · '+d.dia;
-const LS={get(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def}catch(e){return def}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LS={get(k,def){try{const v=localStorage.getItem(k);const p=v?JSON.parse(v):null;return p==null?def:p}catch(e){return def}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const CFG=window.VISITAS_CONFIG||{};const DB=!!(CFG.url&&CFG.key&&/^https:\/\//.test(CFG.url));
 let SES=LS.get('visitas.sesion',null);
 async function auth(body,grant){const r=await fetch(CFG.url+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -187,7 +187,7 @@ function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$(
 
 let RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
-let Q=LS.get('visitas.cola',[]);// cambios que faltan mandar a la planilla
+let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
 let cur=0,view='ruta',filt='all',open={},mov={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
