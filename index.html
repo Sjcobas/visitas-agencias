@@ -124,6 +124,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
   <section id="v-buscar" hidden>
     <input class="search" id="q" type="search" placeholder="Buscar agencia, calle o localidad" autocomplete="off">
     <div class="chips" id="chips"><button data-f="all" aria-pressed="true">Todas</button><button data-f="pend" aria-pressed="false">Pendientes</button><button data-f="v" aria-pressed="false">Visitadas</button><button data-f="sd" aria-pressed="false">Sin dirección</button></div>
+    <div class="row"><button class="primary" id="addag">Agregar agencia</button><button id="xlsag">Bajar Excel</button></div>
     <p class="sub" id="qcount"></p>
     <ol class="stops" id="results"></ol>
   </section>
@@ -142,7 +143,13 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <label class="f">Fecha<input type="date" id="edate"></label>
     <div class="scroll"><table class="tbl" id="eres"></table></div>
     <h2>Partes guardados</h2><div id="epartes"></div>
-    <h2>Bajas y cambios de dirección</h2><div id="ecambios"></div>
+    <h2>Copia de respaldo</h2>
+    <div class="box"><p class="aviso" id="bkwarn" hidden>Todavía no bajaste la copia de hoy.</p>
+      <p class="hint" style="margin-top:0">Baja un Excel con todo lo que hay en la base: usuarios, routings, agencias, visitas, notas, partes y aperturas de día. Conviene bajarla una vez por día y guardarla en tu computadora o en Drive.</p>
+      <div class="row"><button class="primary" id="bkgo">Bajar copia de respaldo</button></div><p class="sub" id="bkmsg"></p></div>
+    <h2>Agencias de cada vendedor</h2>
+    <div class="box"><label class="f">Vendedor<select id="xvend"></select></label><div class="row"><button class="primary" id="xgo">Bajar Excel de agencias</button></div></div>
+    <h2>Altas, bajas y cambios de dirección</h2><div id="ecambios"></div>
     <h2>Usuarios</h2><div id="eusers"></div>
     <h2>Nuevo vendedor</h2>
     <form id="nvform" class="box">
@@ -182,7 +189,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     </div>
   </section>
 </main>
-<nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="buscar" aria-current="false">Buscar</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
+<nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="buscar" aria-current="false">Agencias</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
 <div class="toast" id="toast" role="status"></div>
 <div id="modal" class="login" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle" style="margin-top:0"></h2><p class="sub" id="mtext"></p><div id="mbody"></div></div></div>
 <div id="login" class="login" hidden><form id="lform"><h1>Visitas a agencias</h1><p class="sub">Ingresá con el usuario que te dieron. Queda guardado en este dispositivo.</p>
@@ -228,8 +235,11 @@ const OPS={
   abrirDia:(vend,fecha,hora)=>api('jornadas?on_conflict=vendedor,fecha',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({vendedor:vend,fecha,apertura:hora,cierre:null,estado:'abierta',usuario:SES&&SES.email})}),
   reabrirDia:(vend,fecha)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:null,estado:'abierta'})}),
   cerrarDia:(vend,fecha,hora)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:hora,estado:'cerrada'})}),
+  agregarAgencia:row=>api('agencias',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(row)}),
   editarAgencia:(id,p)=>api('agencias?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})
 };
+const rowToAg=a=>({id:a.id,sem:a.semana||'',dia:a.dia||'',o:a.orden,n:a.nombre,d:a.domicilio||'',l:a.localidad||'',b:a.barrio||'',e:a.email||'',m:a.metros,t:a.tramo||'',lat:a.lat,lng:a.lng,sd:!!a.sin_direccion,
+  vend:a.vendedor||'',tel:a.telefono||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''});
 function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$('lerr').hidden=!msg}
 
 let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
@@ -279,6 +289,7 @@ function applyLocal(op){
   if(f==='mailParte'){setParte(a[1],a[2],a[3],a[0],'en cola');return}
   if(f==='abrirDia'){JOR=JOR.filter(j=>!(j.vendedor===a[0]&&j.fecha===a[1]));JOR.unshift({vendedor:a[0],fecha:a[1],apertura:a[2],cierre:null,estado:'abierta'});if(RAW)RAW.jor=JOR;return}
   if(f==='reabrirDia'||f==='cerrarDia'){const j=JOR.find(j=>j.vendedor===a[0]&&j.fecha===a[1]);if(j){j.estado=f==='cerrarDia'?'cerrada':'abierta';j.cierre=f==='cerrarDia'?a[2]:null}return}
+  if(f==='agregarAgencia'){const x=a[0];if(!RAW||RBY[x.id])return;const ag=rowToAg(x);RAW.ags.push(ag);RBY[ag.id]=ag;refilter();return}
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
     if('domicilio' in p)ag.d=p.domicilio||'';if('localidad' in p)ag.l=p.localidad||'';if('lat' in p)ag.lat=p.lat;if('lng' in p)ag.lng=p.lng;
     if('activa' in p)ag.baja=!p.activa;if('baja_motivo' in p)ag.bm=p.baja_motivo||'';if('baja_fecha' in p)ag.bf=p.baja_fecha||'';
@@ -306,8 +317,7 @@ async function load(){
     const [perf,dias,ags,vis,notas,partes,jor,ajustes]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []})]);
     const raw={perf,partes,jor,ajustes,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||''})),
-      ags:ags.map(a=>({id:a.id,sem:a.semana||'',dia:a.dia||'',o:a.orden,n:a.nombre,d:a.domicilio||'',l:a.localidad||'',b:a.barrio||'',e:a.email||'',m:a.metros,t:a.tramo||'',lat:a.lat,lng:a.lng,sd:!!a.sin_direccion,
-        vend:a.vendedor||'',tel:a.telefono||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''})),
+      ags:ags.map(rowToAg),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
       notas:{}};
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
@@ -507,7 +517,7 @@ function render(){
   const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,.ho input,.ho textarea,.ho select,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
   pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;$('pini').hidden=!ADMIN||PRUEBA;$('pbar2').hidden=!PRUEBA;document.body.classList.toggle('prueba',PRUEBA);
-  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?(TEL()?'Lista de llamados':'Hoja de ruta a pie'):view==='buscar'?'Todas las agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
+  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?(TEL()?'Lista de llamados':'Hoja de ruta a pie'):view==='buscar'?'Todas tus agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
   for(const v of ['ruta','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));document.querySelector('nav [data-v=ruta]').textContent=TEL()?'Llamados del día':'Ruta del día';
   if(view==='ruta')renderRuta();else if(view==='buscar')renderBuscar();else if(view==='parte')renderParte();else renderEquipo();
@@ -521,8 +531,8 @@ function renderEquipo(){
   $('eres').innerHTML=`<thead><tr><th>Vendedor</th><th class="n">Hechas</th><th class="n">No se pudo / no atendió</th><th class="n">Notas</th><th>Parte</th><th>Día</th><th class="n">Avance total</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Todavía no hay vendedores con código.</td></tr>'}</tbody>`;
   const ps=PARTES.filter(p=>p.fecha===date);
   $('epartes').innerHTML=ps.length?ps.map(p=>`<details class="pt"><summary>${esc(p.vendedor)} · ${esc(p.recorrido)}${p.enviado?' · enviado '+esc(p.enviado):''}</summary><pre>${esc(p.texto)}</pre></details>`).join(''):'<p class="hint">No hay partes guardados en esta fecha.</p>';
-  const ch=RAW.ags.filter(a=>a.baja||a.da).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
-  $('ecambios').innerHTML=ch.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Agencia</th><th>Vendedor</th><th>Cambio</th><th>Cuándo</th></tr></thead><tbody>${ch.map(a=>`<tr><td>${esc(a.n)}</td><td>${esc(a.vend)}</td><td>${a.baja?'Baja'+(a.bm?': '+esc(a.bm):''):'Nueva dirección: '+esc(a.d)+', '+esc(a.l)+' (antes '+esc(a.da)+')'}</td><td>${esc(a.mod)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Ninguna agencia dada de baja ni con dirección cambiada.</p>';
+  const ch=RAW.ags.filter(a=>a.baja||a.da||/^Agregada/.test(a.mod)).sort((a,b)=>String(b.mod).localeCompare(String(a.mod)));
+  $('ecambios').innerHTML=ch.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Agencia</th><th>Vendedor</th><th>Cambio</th><th>Cuándo</th></tr></thead><tbody>${ch.map(a=>`<tr><td>${esc(a.n)}</td><td>${esc(a.vend)}</td><td>${a.baja?'Baja'+(a.bm?': '+esc(a.bm):''):!a.da?'Agencia agregada ('+esc(short(a))+')':'Nueva dirección: '+esc(a.d)+', '+esc(a.l)+' (antes '+esc(a.da)+')'}</td><td>${esc(a.mod)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Ninguna agencia dada de baja ni con dirección cambiada.</p>';
   $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><select data-utipo="${esc(p.user_id)}" aria-label="Tipo de vendedor"><option value="presencial">Presencial</option><option value="telefonico"${p.tipo==='telefonico'?' selected':''}>Telefónico</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
   adminInit();
 }
@@ -659,6 +669,8 @@ function adminInit(){
   const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
   for(const [i,k] of [['ajpara','partes_para'],['ajsvc','emailjs_service'],['ajtpl','emailjs_template'],['ajkey','emailjs_key']]){const el=$(i);if(!el.dataset.dirty)el.value=AJ[k]||''}
   rTipo();
+  {const x=$('xvend'),pv=x.value;x.innerHTML='<option value="*">Todos los vendedores</option>'+VENDS.map(v=>`<option>${esc(v)}</option>`).join('');x.value=pv||VEND||'*';
+   const lb=LS.get('visitas.respaldo','');$('bkwarn').hidden=lb===today();$('bkmsg').textContent=lb?'Última copia bajada en este dispositivo: '+lb.split('-').reverse().join('/'):''}
 }
 const esTel=v=>((PERF.find(p=>p.codigo===v)||{}).tipo)==='telefonico';
 let rLast='';
@@ -807,6 +819,47 @@ $('rsave').onclick=async()=>{if(!RT)return;const b=$('rsave');b.disabled=true;co
     P.textContent=`Routing de ${vend} guardado: ${ags.length} agencias en ${dias.length} días.`;$('rsave').hidden=true;$('rprev').innerHTML='';RT=null;$('rfile').value='';
     VEND=vend;LS.set('visitas.vend',vend);loaded=false;LS.set('visitas.dia','');await load();
   }catch(err){P.textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
+
+// ===== Excel de agencias, agregar agencia y copia de respaldo =====
+function bajar(name,blob){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+const toCSV=rows=>'﻿'+rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\n');
+async function libro(sheets,name){
+  try{const X=await loadXLSX();const wb=X.utils.book_new();for(const [n,rows] of sheets){const ws=X.utils.aoa_to_sheet(rows.length?rows:[['(vacío)']]);
+      if(rows[0])ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(45,Math.max(8,...rows.slice(0,200).map(r=>String(r[i]??'').length)))}));X.utils.book_append_sheet(wb,ws,n.slice(0,31))}
+    X.writeFile(wb,name+'.xlsx');return true}
+  catch(e){bajar(name+'.csv',new Blob([toCSV(sheets[0][1])],{type:'text/csv;charset=utf-8'}));toast('No se pudo armar el Excel: bajé un CSV (se abre con Excel)');return false}}
+const ESTADO={v:'Visitada',x:'No se pudo',h:'Home office',hp:'Home office pendiente'};
+function filasAgencias(list,tel){const H=['Vendedor','Semana','Día','Orden','Agencia','Domicilio','Localidad','Barrio','Email','Teléfono','Latitud','Longitud','Estado','Fecha','Última nota'];
+  const sorted=list.slice().sort((a,b)=>(a.vend||'').localeCompare(b.vend||'')||(+String(a.sem).replace(/\D/g,'')||99)-(+String(b.sem).replace(/\D/g,'')||99)||DIAS_SEM.indexOf(a.dia)-DIAS_SEM.indexOf(b.dia)||(a.o||0)-(b.o||0));
+  return [H,...sorted.map(a=>{const r=st(a.id),n=(r.notes||[]).slice(-1)[0];return [a.vend,a.sem,a.dia,a.o??'',a.n,a.d,a.l,a.b,a.e,a.tel,a.lat??'',a.lng??'',(tel&&r.st==='v'?'Llamado hecho':tel&&r.st==='x'?'No atendió':ESTADO[r.st]||''),r.at||'',n?n.d+' '+n.t+': '+n.x:'']})]}
+function exportarAgencias(vend){const list=RAW.ags.filter(a=>vend==='*'||a.vend===vend),tel=vend!=='*'&&esTel(vend);
+  if(!list.length){toast('No hay agencias para bajar');return}
+  libro([['Agencias',filasAgencias(list.filter(a=>!a.baja&&!a.sd),tel)],['Sin dirección',filasAgencias(list.filter(a=>!a.baja&&a.sd),tel)],
+    ['Dadas de baja',[['Vendedor','Agencia','Domicilio','Localidad','Fecha de baja','Motivo'],...list.filter(a=>a.baja).map(a=>[a.vend,a.n,a.d,a.l,a.bf,a.bm])]]],
+    'agencias-'+(vend==='*'?'todos':slug(vend))+'-'+today()).then(ok=>ok&&toast('Excel descargado'))}
+$('xlsag').onclick=()=>exportarAgencias(VEND||'*');
+$('xgo').onclick=()=>exportarAgencias($('xvend').value);
+$('bkgo').onclick=async()=>{const b=$('bkgo');b.disabled=true;$('bkmsg').textContent='Leyendo la base…';
+  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes'],data={};
+    for(const t of T)data[t]=await all(t,t==='perfiles'?'email':t==='dias'?'orden':t==='ajustes'?'clave':t==='notas'?'creado':t==='agencias'||t==='visitas'?'id':'fecha').catch(e=>{if(e.auth)throw e;return []});
+    const sheets=T.map(t=>{const l=data[t],H=[...new Set(l.flatMap(r=>Object.keys(r)))];return [t,H.length?[H,...l.map(r=>H.map(h=>{const v=r[h];return v!=null&&typeof v==='object'?JSON.stringify(v):v??''}))]:[]]});
+    const ok=await libro(sheets,'respaldo-visitas-'+today());
+    if(ok){LS.set('visitas.respaldo',today());$('bkwarn').hidden=true;$('bkmsg').textContent='Copia bajada: '+T.map(t=>data[t].length+' '+t).join(', ')}}
+  catch(err){$('bkmsg').textContent='No se pudo: '+err.message}finally{b.disabled=false}};
+$('addag').onclick=()=>{if(!VEND){toast('Elegí un vendedor');return}if(!D.dias.length){toast('Todavía no hay routing para agregarla');return}const T=TEL();
+  const f=(id,l,ph='',t='text')=>`<label class="f">${l}<input id="${id}" type="${t}" placeholder="${ph}" autocomplete="off" style="display:block;width:100%;min-height:44px;margin-top:4px"></label>`;
+  modal('Agregar agencia','Se suma al final del '+(T?'día':'recorrido')+' que elijas.',f('naN','Nombre de la agencia *')+f('naD','Domicilio'+(T?'':' *'),'Calle y número')+f('naL','Localidad *')+f('naB','Barrio (CABA)')+f('naE','Email','','email')+f('naT','Teléfono','','tel')
+    +`<label class="f">${T?'Día de llamados':'Routing'}<select id="naR" style="display:block;width:100%;min-height:44px;margin-top:4px">${D.dias.map((d,i)=>`<option value="${i}"${i===cur?' selected':''}>${esc(short(d))} · ${esc(d.zona)}</option>`).join('')}</select></label>
+    <div class="row"><button class="primary" id="naok">Agregar</button><button id="nano">Cancelar</button></div><p class="sub" id="namsg"></p>`);
+  $('nano').onclick=closeModal;
+  $('naok').onclick=async()=>{const v=i=>$(i).value.trim(),n=v('naN'),d=v('naD'),l=v('naL');
+    if(!n||!l||(!T&&!d)){$('namsg').textContent='Completá nombre, '+(T?'':'domicilio y ')+'localidad.';return}
+    const dd=D.dias[+$('naR').value],list=byDay[dayKey(dd)]||[],o=Math.max(0,...list.map(a=>a.o||0))+1;
+    const b=$('naok');b.disabled=true;let lat=null,lng=null;
+    if(!T&&d){$('namsg').textContent='Ubicando la dirección en el mapa…';try{const p=await Promise.race([ubicar({d,l}),sleep(8000).then(()=>null)]);if(p){lat=p.lat;lng=p.lng}}catch(e){}}
+    const row={id:(slug(n+'-'+l)||'agencia')+'-'+Date.now().toString(36).slice(-5),vendedor:VEND,semana:dd.sem,dia:dd.dia,orden:o,nombre:n,domicilio:d||null,localidad:l,barrio:v('naB')||null,email:v('naE')||null,telefono:v('naT')||null,
+      metros:null,tramo:null,lat,lng,sin_direccion:false,activa:true,modificado:'Agregada '+today()+' '+now()+' · '+(SES&&SES.email||'')};
+    closeModal();send('agregarAgencia',[row]);toast('Agencia agregada a '+short(dd)+(T||lat!=null?'':' (sin ubicar en el mapa)'))}};
 
 const cached=LS.get('visitas.cache',null);if(cached&&cached.ags){try{setData(cached)}catch(e){}}
 render();load();
