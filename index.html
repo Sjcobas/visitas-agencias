@@ -104,6 +104,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
 .cal button[aria-pressed=true]{border-color:var(--route);box-shadow:0 0 0 1.5px var(--route)}
 .cr{font-size:13px;line-height:1.25;font-weight:800;border-radius:6px;padding:3px 2px;text-align:center;border:1.5px solid var(--route);color:var(--route);overflow-wrap:anywhere}
 .cr.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}.cr.at{border-color:var(--no);background:var(--nobg);color:var(--no)}
+.cr.pv{border-style:dashed}.cal .fer{font-size:11px;font-weight:600;line-height:1.2;color:var(--mute);text-align:center}
 .cleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:10px 0}.cleg .cr{display:inline-block;width:16px;height:16px;padding:0;margin-right:5px;vertical-align:-3px}
 .czl{background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
 .czl button{display:grid;grid-template-columns:66px 44px minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;font-weight:400;font-size:15px;line-height:1.3;padding:8px 10px}.czl button:last-child{border-bottom:0}
@@ -279,10 +280,11 @@ function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$(
 let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
 let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
+let HIST={}; // visitas de meses anteriores: id -> [{st,at,sem,dia}], de la más vieja a la más nueva
 let diaHoy=today(),cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
-  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
+  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];HIST=raw.hist||{};RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
   const uid=SES&&(SES.uid||jwtSub(SES.at));ME=PERF.find(p=>p.user_id===uid)||null;ADMIN=!!ME&&ME.rol==='admin';
   VENDS=[...new Set([...PERF.filter(p=>p.codigo).map(p=>p.codigo),...RAW.ags.map(a=>a.vend).filter(Boolean)])].sort();
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
@@ -353,6 +355,8 @@ function setParte(fecha,recorrido,texto,vend,enviado){vend=vend||VEND;let p=PART
   if(!p){p={fecha,recorrido,vendedor:vend};PARTES.unshift(p)}p.texto=texto;if(enviado)p.enviado=enviado}
 const canMark=()=>!SELLER()||(jor()&&jor().estado==='abierta');
 const st=id=>S[id]||{st:'',at:'',u:0,notes:[]};
+// Estado de la agencia visto desde una fecha: si ese mes ya se archivó, sale del historial
+const stEn=(id,date)=>{const r=st(id),m=date.slice(0,7),mr=(r.at||'').slice(0,7);if(mr===m)return r;const h=(HIST[id]||[]).filter(x=>x.at.slice(0,7)===m).pop();return h?{...r,st:h.st,at:h.at}:mr>m?{...r,st:'',at:''}:r};
 function applyLocal(op){
   const [f,a]=[op.f,op.a];
   if(f==='guardarParte'){setParte(a[0],a[1],a[2],a[3],a[4]);return}
@@ -374,7 +378,7 @@ function cacheAll(){if(!RAW||PRUEBA)return;LS.set('visitas.cache',{...RAW,vis:Ob
 async function flush(){
   if(busy||!Q.length||!DB||!SES){syncLabel();return}
   busy=true;syncLabel();const op=Q[0];
-  try{await OPS[op.f](...op.a);Q.shift();LS.set('visitas.cola',Q);busy=false;flush()}
+  try{await OPS[op.f](...op.a);Q.shift();LS.set('visitas.cola',Q);busy=false;if(!Q.length&&orgEspera){orgEspera=false;load()}flush()}
   catch(e){busy=false;
     if(e.auth){showLogin('Volvé a ingresar para guardar los cambios');syncLabel('Falta ingresar')}
     else if(e.bad){Q.shift();LS.set('visitas.cola',Q);toast('No se pudo guardar un cambio: '+e.message);flush()}
@@ -385,16 +389,17 @@ async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
   try{
-    const [perf,dias,ags,vis,notas,partes,jor,ajustes]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []})]);
+    const [perf,dias,ags,vis,notas,partes,jor,ajustes,hist,meses]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []}),...['visitas_historial','meses_organizados'].map(t=>all(t,t==='visitas_historial'?'fecha_hora,id':'mes,vendedor').catch(e=>{if(e.auth)throw e;return []}))]);
     const raw={perf,partes,jor,ajustes,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||'',fecha:d.fecha||''})),
       ags:ags.map(rowToAg),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
-      notas:{}};
+      notas:{},hist:{},meses:meses.map(m=>m.vendedor+'|'+m.mes)};
+    hist.forEach(h=>(raw.hist[h.id]??=[]).push({st:E2S[h.estado]||'',at:h.fecha_hora,sem:h.semana||'',dia:h.dia||''}));
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
     if(!PRUEBA)LS.set('visitas.cache',raw);setData(raw);
     const msg=!ME?'Tu usuario no tiene perfil todavía: falta correr la actualización de la base.':(!ADMIN&&!ME.codigo)?'Tu usuario todavía no tiene una ruta asignada. Pedile al administrador que te asigne un código de vendedor.':'';
-    $('err').hidden=!msg;$('err').textContent=msg;render();flush();
+    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();
   }catch(e){
     if(e.auth){showLogin(SES?'':'Ingresá de nuevo');syncLabel()}
     else{syncLabel('Sin conexión');if(!loaded||/actualización/.test(e.message)){$('err').hidden=false;$('err').textContent='No se pudo leer la base: '+e.message}}
@@ -413,7 +418,8 @@ function card(a,num,showDay){
   const tag=showDay?(a.sd?'<span class="tag">Sin dirección cargada</span>':`<span class="tag">${esc(short(a))}</span>`):'';
   const notes=(r.notes||[]).map(n=>`<p class="note"><small>${esc(n.d.split('-').reverse().slice(0,2).join('/'))} ${esc(n.t)}</small>${esc(n.x)}<button data-act="del" data-id="${esc(a.id)}" data-nid="${esc(n.nid)}" aria-label="Borrar nota">Borrar</button></p>`).join('');
   const bajaTxt=a.baja?`<p class="leg">Dada de baja${a.bf?' el '+esc(a.bf.split('-').reverse().join('/')):''}${a.bm?': '+esc(a.bm):''}</p>`:'';
-  const daTxt=!a.baja&&a.da?`<p class="leg">Dirección anterior: ${esc(a.da)}</p>`:'';
+  const ult=(HIST[a.id]||[]).slice(-1)[0];
+  const daTxt=(!a.baja&&a.da?`<p class="leg">Dirección anterior: ${esc(a.da)}</p>`:'')+(ult?`<p class="leg">Última vez: ${esc(ult.at.slice(0,10).split('-').reverse().join('/'))} · ${ult.st==='h'?'Home office':ult.st==='x'?(T?'No atendió':'No se pudo'):T?'Llamado hecho':'Visitada'}</p>`:'');
   const mv=mov[a.id]&&!a.baja?`<div class="notes mov"><b>¿Qué pasó con la agencia?</b>
    <label class="f">Nueva dirección<input data-dir="${esc(a.id)}" value="${esc(a.d)}" placeholder="Calle y número"></label>
    <label class="f">Localidad<input data-loc="${esc(a.id)}" value="${esc(a.l)}"></label>
@@ -542,6 +548,7 @@ function renderBuscar(){
 }
 function buildReport(selArg,dateArg){
   const date=dateArg||$('pdate').value||today(),sel=selArg??$('pday').value,T=TEL();
+  const st=id=>stEn(id,date),done=id=>['v','h'].includes(st(id).st),marked=id=>['v','x','h'].includes(st(id).st);
   const W=T?{tit:'PARTE DE LLAMADOS',ok:'LLAMADOS HECHOS',x:'NO ATENDIERON',pend:'SIN LLAMAR',hechas:'Llamados hechos',xs:'no atendió'}:{tit:'PARTE DE VISITAS',ok:'VISITADAS',x:'NO SE PUDO',pend:'SIN VISITAR',hechas:'Hechas',xs:'no se pudo'};
   const onDate=a=>(st(a.id).at||'').slice(0,10)===date,notesOn=a=>(st(a.id).notes||[]).some(n=>n.d===date);
   let dias;
@@ -601,7 +608,43 @@ function render(){
 }
 // ===== Calendario: cada routing tiene una fecha (dias.fecha) que se puede cambiar o intercambiar =====
 let calMes='',calDia='';
-const habil=d=>d.getDay()>0&&d.getDay()<6;
+// Feriados nacionales (Ley 27.399). No incluye los puentes turísticos, que se fijan por decreto cada año.
+const FERS={};
+function feriados(y){if(FERS[y])return FERS[y];const F={},p=(m,d,n)=>F[ymd(new Date(y,m-1,d))]=n;
+  const a=y%19,b=Math.floor(y/100),c=y%100,h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7,m=Math.floor((a+11*h+22*l)/451),q=h+l-7*m+114,pm=Math.floor(q/31),pd=q%31+1; // Pascua
+  p(1,1,'Año Nuevo');p(pm,pd-48,'Carnaval');p(pm,pd-47,'Carnaval');p(3,24,'Día de la Memoria');p(4,2,'Malvinas');p(pm,pd-2,'Viernes Santo');p(5,1,'Día del Trabajador');p(5,25,'25 de Mayo');p(6,20,'Belgrano');p(7,9,'9 de Julio');p(12,8,'Inmaculada Concepción');p(12,25,'Navidad');
+  for(const [mm,dd,n] of [[6,17,'Güemes'],[8,17,'San Martín'],[10,12,'Diversidad Cultural'],[11,20,'Soberanía Nacional']]){const w=new Date(y,mm-1,dd).getDay();p(mm,dd+(w===2||w===3?1-w:w===4||w===5?8-w:0),n)}
+  return FERS[y]=F}
+const feriado=f=>feriados(+f.slice(0,4))[f]||'';
+const finde=d=>d.getDay()%6===0,habil=d=>!finde(d)&&!feriado(ymd(d));
+const nomMes=m=>aFecha(m+'-01').toLocaleDateString('es-AR',{month:'long'}),mesMas=(m,n)=>{const [y,k]=m.split('-').map(Number);return ymd(new Date(y,k-1+n,1)).slice(0,7)};
+// Arma el mes desde el día "desde": todos los routings en días hábiles, primero los que quedaron con agencias sin visitar.
+// Respeta las parejas de routings que ya compartían día y las fechas de este mes puestas a mano. Hasta 2 por día.
+function planMes(vend,desde){
+  const mes=desde.slice(0,7),por={};RAW.ags.forEach(a=>{if(a.vend===vend&&!a.baja&&!a.sd)(por[dayKey(a)]??=[]).push(a)});
+  const ds=RAW.dias.filter(d=>d.vend===vend&&por[dayKey(d)]);if(!ds.some(d=>d.fecha&&d.fecha<mes))return null;
+  const fijas=new Set(ds.filter(d=>d.fecha>=mes).map(d=>d.fecha)),libres=[];
+  for(const f=aFecha(desde);ymd(f).slice(0,7)===mes;f.setDate(f.getDate()+1))if(habil(f)&&!fijas.has(ymd(f)))libres.push(ymd(f));
+  const it=ds.map((d,i)=>{const l=por[dayKey(d)],g=l.filter(a=>a.lat!=null&&a.lng!=null);return {d,i,n:l.length,pend:l.some(a=>!done(a.id)),c:g.length?{lat:g.reduce((t,a)=>t+a.lat,0)/g.length,lng:g.reduce((t,a)=>t+a.lng,0)/g.length}:null}}).filter(x=>!(x.d.fecha>=mes));
+  const dist=(a,b)=>a.c&&b.c?hav(a.c,b.c)/1000:0,n=g=>g.reduce((t,x)=>t+x.n,0),pf={};let G=[];
+  it.forEach(x=>{if(x.d.fecha)(pf[x.d.fecha]??=[]).push(x);else G.push([x])});
+  Object.values(pf).forEach(g=>g.length===2&&dist(g[0],g[1])<12?G.push(g):g.forEach(x=>G.push([x])));
+  while(G.length<libres.length){const g=G.filter(g=>g.length>1).sort((a,b)=>n(b)-n(a))[0];if(!g)break;G=G.filter(x=>x!==g).concat(g.map(x=>[x]))}
+  while(G.length>libres.length){const s=G.filter(g=>g.length===1);let m=null;for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const c=dist(s[i][0],s[j][0])+.3*(n(s[i])+n(s[j]));if(!m||c<m.c)m={c,a:s[i],b:s[j]}}
+    if(!m)break;G=G.filter(x=>x!==m.a&&x!==m.b).concat([[...m.a,...m.b]])}
+  const min=g=>g.reduce((t,x)=>(x.d.fecha||'')<t?x.d.fecha||'':t,'9999');
+  G.sort((a,b)=>b.some(x=>x.pend)-a.some(x=>x.pend)||min(a).localeCompare(min(b))||a[0].i-b[0].i);
+  return G.flatMap((g,i)=>g.map(x=>({d:x.d,fecha:libres[i]||null,pend:x.pend})))}
+// Al empezar un mes, la primera vez que alguien abre la app, la base archiva las visitas del mes anterior y guarda las fechas nuevas.
+let orgEspera=false,orgVa=false;const orgHecho=new Set();
+async function organizarMes(){
+  if(PRUEBA||orgVa||!ME)return;const h=today(),mes=h.slice(0,7),toca=(ADMIN?VENDS:[VEND]).filter(v=>v&&!orgHecho.has(v+mes)&&!(RAW.meses||[]).includes(v+'|'+mes)&&RAW.dias.some(d=>d.vend===v&&d.fecha&&d.fecha<mes));
+  if(!toca.length)return;if(Q.length){orgEspera=true;return}
+  orgVa=true;let hubo=false;
+  for(const v of toca){const plan=planMes(v,h);if(!plan)continue;
+    try{const ok=await api('rpc/organizar_mes',{method:'POST',body:JSON.stringify({p_vend:v,p_mes:mes,p_plan:plan.map(x=>({semana:x.d.sem,dia:x.d.dia,fecha:x.fecha}))})});orgHecho.add(v+mes);hubo=hubo||ok}
+    catch(e){if(e.bad)orgHecho.add(v+mes);console.log('organizar_mes: '+e.message)}}
+  orgVa=false;if(hubo){calDia=calMes='';loaded=false;await load();toast('Calendario de '+nomMes(mes)+' organizado')}}
 const cEst=d=>completo(d)?'ok':d.fecha&&d.fecha<today()?'at':'';
 const cNum=d=>{const n=d.sem.replace(/\D/g,'');return /^Semana/.test(d.sem)?'S'+n+' '+d.dia.slice(0,2):n?'R'+n:d.sem};
 const cFicha=(d,x)=>{const l=act(byDay[dayKey(d)]),k=esc(dayKey(d));return `<div class="box"><h3>${esc(nom(d))}</h3><p class="addr">${x&&d.fecha?'Era para el '+esc(fCorta(d.fecha))+' · ':''}${l.filter(a=>done(a.id)).length} de ${l.length} ${TEL()?'llamados hechos':'agencias visitadas'}${cEst(d)==='ok'?' · terminado':''}</p>
@@ -612,17 +655,23 @@ function renderCal(){
   const h=today();if(!calDia){const prox=D.dias.find(d=>d.fecha>=h);calDia=prox&&prox.fecha.slice(0,7)!==h.slice(0,7)?prox.fecha:h} // si este mes ya no hay routings, abre en el próximo
   if(!calMes)calMes=calDia.slice(0,7);
   const [y,m]=calMes.split('-').map(Number),ult=new Date(y,m,0).getDate(),por={};D.dias.forEach(d=>{if(d.fecha)(por[d.fecha]??=[]).push(d)});
-  const finde=Object.keys(por).some(f=>f.startsWith(calMes)&&!habil(aFecha(f))),cols=finde?7:5;
+  const hayFinde=Object.keys(por).some(f=>f.startsWith(calMes)&&finde(aFecha(f))),cols=hayFinde?7:5,hh={};
+  ALL.forEach(a=>(HIST[a.id]||[]).forEach(x=>{if(!x.sem)return;const f=x.at.slice(0,10),k=x.sem+'|'+x.dia,o=(hh[f]??={})[k]??={sem:x.sem,dia:x.dia,v:0,x:0};o[x.st==='x'?'x':'v']++}));
+  // Mes que todavía no se organizó: se muestra cómo quedaría con lo visitado hasta hoy
+  const prev=calMes>h.slice(0,7)&&D.dias.some(d=>d.fecha&&d.fecha.startsWith(mesMas(calMes,-1)))&&planMes(VEND,calMes+'-01')||[],pp={};prev.forEach(x=>{if(x.fecha)(pp[x.fecha]??=[]).push(x.d)});
   $('ctit').textContent=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'});
   let g=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].slice(0,cols).map(x=>`<span>${x}</span>`).join(''),puesto=false;
-  for(let i=1;i<=ult;i++){const f=calMes+'-'+pad(i),w=(aFecha(f).getDay()+6)%7;if(w>=cols)continue;const l=por[f]||[];
-    g+=`<button data-cd="${f}" class="${f===h?'hoy':''}" ${puesto?'':`style="grid-column:${w+1}"`} aria-pressed="${f===calDia}" aria-label="${esc(fmtDate(f))}${l.length?': '+esc(l.map(d=>nom(d)+(cEst(d)==='ok'?', terminado':cEst(d)==='at'?', atrasado':'')).join('; ')):', sin routing'}"><b>${i}</b>${l.map(d=>`<span class="cr ${cEst(d)}">${esc(cNum(d))}</span>`).join('')}</button>`;puesto=true}
+  for(let i=1;i<=ult;i++){const f=calMes+'-'+pad(i),w=(aFecha(f).getDay()+6)%7;if(w>=cols)continue;const l=por[f]||[],pv=pp[f]||[],hs=Object.values(hh[f]||{}),fe=feriado(f);
+    g+=`<button data-cd="${f}" class="${f===h?'hoy':''}" ${puesto?'':`style="grid-column:${w+1}"`} aria-pressed="${f===calDia}" aria-label="${esc(fmtDate(f))}${l.length?': '+esc(l.map(d=>nom(d)+(cEst(d)==='ok'?', terminado':cEst(d)==='at'?', atrasado':'')).join('; ')):hs.length?': hecho '+esc(hs.map(nom).join('; ')):pv.length?': previsto '+esc(pv.map(nom).join('; ')):', sin routing'}${fe?', feriado: '+esc(fe):''}"><b>${i}</b>${fe?`<span class="fer">Feriado</span>`:''}${hs.map(d=>`<span class="cr ok">${esc(cNum(d))}</span>`).join('')}${pv.map(d=>`<span class="cr pv">${esc(cNum(d))}</span>`).join('')}${l.map(d=>`<span class="cr ${cEst(d)}">${esc(cNum(d))}</span>`).join('')}</button>`;puesto=true}
   $('cgrid').style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;$('cgrid').innerHTML=g;
   const mes=D.dias.filter(d=>d.fecha&&d.fecha.startsWith(calMes));
   const l=por[calDia]||[],atr=D.dias.filter(d=>cEst(d)==='at'&&d.fecha!==calDia),sin=D.dias.filter(d=>!d.fecha&&!completo(d));
-  $('cdet').innerHTML=`<h2>${esc(fmtDate(calDia).replace(/^./,c=>c.toUpperCase()))}</h2>`+(l.map(d=>cFicha(d)).join('')||'<p class="hint">No hay ningún routing este día.</p>')
+  $('cdet').innerHTML=`<h2>${esc(fmtDate(calDia).replace(/^./,c=>c.toUpperCase()))}</h2>`+(feriado(calDia)?`<p class="aviso">Feriado: ${esc(feriado(calDia))}</p>`:'')+(l.map(d=>cFicha(d)).join('')
+      +Object.values(hh[calDia]||{}).map(d=>`<div class="box"><h3>${esc(nom(d))}</h3><p class="addr">${d.v} ${TEL()?'llamados hechos':d.v===1?'agencia visitada':'agencias visitadas'}${d.x?' · '+d.x+(TEL()?' no atendió':' no se pudo'):''}</p></div>`).join('')
+      +(pp[calDia]||[]).map(d=>`<div class="box"><h3>${esc(nom(d))}</h3><p class="addr">Previsto: todavía puede cambiar</p></div>`).join('')||'<p class="hint">No hay ningún routing este día.</p>')
     +(calDia>=h&&D.dias.some(d=>!completo(d)&&d.fecha!==calDia)?`<div class="row"><button data-cadd="1">${l.length?'Sumar otro routing a este día':'Poner un routing este día'}</button></div>`:'')
-    +(mes.length?`<h2>Zonas de ${esc(aFecha(calMes+'-01').toLocaleDateString('es-AR',{month:'long'}))}</h2><div class="czl">${mes.map((d,i)=>{const n=act(byDay[dayKey(d)]).length,loc=masLoc(d);
+    +(prev.length?`<h2>Así quedaría ${esc(nomMes(calMes))}</h2><p class="hint">Se organiza solo cuando empieza el mes: van primero los routings con agencias sin visitar y se saltean los feriados. Todas las agencias vuelven a quedar para visitar y lo hecho queda en el historial.</p><div class="czl">${prev.filter(x=>x.fecha).map((x,i,q)=>`<button data-cd="${x.fecha}" data-czl="1" aria-pressed="${x.fecha===calDia}"><span>${i&&q[i-1].fecha===x.fecha?'':esc(fCorta(x.fecha))}</span><span class="cr pv">${esc(cNum(x.d))}</span><span>${esc(x.d.zona||x.d.dia)}</span></button>`).join('')}</div>`:'')
+    +(mes.length?`<h2>Zonas de ${esc(nomMes(calMes))}</h2><div class="czl">${mes.map((d,i)=>{const n=act(byDay[dayKey(d)]).length,loc=masLoc(d);
       return `<button data-cd="${d.fecha}" data-czl="1" aria-pressed="${d.fecha===calDia}"><span>${i&&mes[i-1].fecha===d.fecha?'':esc(fCorta(d.fecha))}</span><span class="cr ${cEst(d)}">${esc(cNum(d))}</span><span>${esc(d.zona||d.dia)}<small>${loc?esc(loc)+' · ':''}${n} agencias</small></span></button>`}).join('')}</div>`:'')
     +(atr.length?`<h2>Atrasados</h2><p class="hint">Pasó su fecha y quedaron agencias sin visitar. Tocá Cambiar para darles otro día.</p>${atr.map(d=>cFicha(d,true)).join('')}`:'')
     +(sin.length?`<h2>Sin fecha</h2><p class="hint">${sin.length===1?'Este routing no está':'Estos '+sin.length+' routings no están'} en el calendario.</p><div class="row"><button class="primary" data-cauto="1">Repartir en el calendario</button></div>${sin.map(d=>cFicha(d)).join('')}`:'');
@@ -639,14 +688,14 @@ function cambiarRouting(d){
   modal((d.fecha?'Cambiar ':'Poner fecha a ')+d.sem,nom(d)+(d.fecha?', previsto para el '+fCorta(d.fecha):''),
     (otros.length?`<div class="box"><b>Hacer otro routing ese día</b><label class="f">Routing<select id="cotro">${otros.map(x=>`<option value="${esc(dayKey(x))}">${esc(nomF(x))}</option>`).join('')}</select></label><p class="hint">Se intercambian las fechas entre los dos.</p><div class="row"><button class="primary" id="cswap">Reemplazar</button></div></div>`:'')
     +`<div class="box"><b>${d.fecha?'Pasarlo a otra fecha':'Elegir la fecha'}</b><label class="f">Fecha<input type="date" id="cfec" min="${h}" value="${ymd(sig)}"></label><p class="hint" id="cocup"></p><div class="row"><button class="${otros.length?'':'primary'}" id="cmove">${d.fecha?'Pasar a esa fecha':'Guardar fecha'}</button></div></div><div class="row"><button id="cno">Cancelar</button></div>`);
-  const oc=()=>{const f=$('cfec').value,l=D.dias.filter(x=>x.fecha===f&&dayKey(x)!==k);$('cocup').textContent=!f?'':l.length?'Ese día ya tiene '+l.map(x=>x.sem).join(' y ')+': se suman.':'Ese día está libre.'};oc();$('cfec').oninput=oc;
+  const oc=()=>{const f=$('cfec').value,l=D.dias.filter(x=>x.fecha===f&&dayKey(x)!==k);$('cocup').textContent=!f?'':l.length?'Ese día ya tiene '+l.map(x=>x.sem).join(' y ')+': se suman.':feriado(f)?'Es feriado: '+feriado(f)+'.':'Ese día está libre.'};oc();$('cfec').oninput=oc;
   $('cno').onclick=closeModal;
   $('cmove').onclick=()=>{const f=$('cfec').value,a=porClave(k);if(!f||f<today()){toast('Elegí una fecha de hoy en adelante');return}if(!a)return;ponerFecha(a,f);irACal(f);toast(a.sem+' va el '+fCorta(f))};
   if(otros.length)$('cswap').onclick=()=>{const a=porClave(k),o=porClave($('cotro').value);if(a&&o)reemplazar(a,o)};
 }
 function repartir(){
   const sin=()=>D.dias.filter(d=>!d.fecha&&!completo(d)),i=aFecha(today());while(!habil(i))i.setDate(i.getDate()+1);
-  modal('Repartir en el calendario',`Pone ${sin().length} routings en orden, uno por día, de lunes a viernes. Saltea los días que ya tienen routing. Los feriados no los saltea: esos los cambiás después.`,
+  modal('Repartir en el calendario',`Pone ${sin().length} routings en orden, uno por día, de lunes a viernes. Saltea los feriados nacionales y los días que ya tienen routing.`,
     `<label class="f">Empezar el<input type="date" id="cini" min="${today()}" value="${ymd(i)}"></label><div class="row"><button class="primary" id="crep">Repartir</button><button id="cno">Cancelar</button></div>`);
   $('cno').onclick=closeModal;
   $('crep').onclick=()=>{const f0=$('cini').value;if(!f0||f0<today()){toast('Elegí una fecha de hoy en adelante');return}
@@ -661,7 +710,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-cd],[data-
     $('cno').onclick=closeModal;$('cok').onclick=()=>{const d=porClave($('cotro').value);if(!d)return;ponerFecha(d,f);irACal(f);toast(d.sem+' va el '+fCorta(f))}}});
 function renderEquipo(){
   if(!$('edate').value)$('edate').value=today();const date=$('edate').value;
-  const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=st(a.id);if(r.at.slice(0,10)===date){if(r.st==='v'||r.st==='h')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
+  const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=stEn(a.id,date);if(r.at.slice(0,10)===date){if(r.st==='v'||r.st==='h')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
     const tot=act(ags).filter(a=>!a.sd),hechas=tot.filter(a=>done(a.id)).length,pt=PARTES.some(p=>p.vendedor===v&&p.fecha===date),u=PERF.filter(p=>p.codigo===v).map(p=>p.email).join(', ');
     const tp=(PERF.find(p=>p.codigo===v)||{}).tipo==='telefonico'?'telefónico':'presencial';
     return `<tr><td><b>${esc(v)}</b> <small>${tp}</small><br><small>${esc(u)}</small></td><td class="n">${vi}</td><td class="n">${x}</td><td class="n">${n}</td><td>${pt?'Sí':'No'}</td><td>${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).apertura||'-')} a ${esc((JOR.find(j=>j.vendedor===v&&j.fecha===date)||{}).cierre||'-')}</td><td class="n">${hechas}/${tot.length}</td></tr>`}).join('');
@@ -1051,8 +1100,8 @@ function exportarAgencias(vend){const list=RAW.ags.filter(a=>vend==='*'||a.vend=
 $('xlsag').onclick=()=>exportarAgencias(VEND||'*');
 $('xgo').onclick=()=>exportarAgencias($('xvend').value);
 $('bkgo').onclick=async()=>{const b=$('bkgo');b.disabled=true;$('bkmsg').textContent='Leyendo la base…';
-  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes'],data={};
-    for(const t of T)data[t]=await all(t,t==='perfiles'?'email':t==='dias'?'orden':t==='ajustes'?'clave':t==='notas'?'creado':t==='agencias'||t==='visitas'?'id':'fecha').catch(e=>{if(e.auth)throw e;return []});
+  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes','visitas_historial','meses_organizados'],data={};
+    for(const t of T)data[t]=await all(t,t==='perfiles'?'email':t==='dias'?'orden':t==='ajustes'?'clave':t==='notas'?'creado':t==='visitas_historial'?'id,fecha_hora':t==='agencias'||t==='visitas'?'id':t==='meses_organizados'?'mes':'fecha').catch(e=>{if(e.auth)throw e;return []});
     const sheets=T.map(t=>{const l=data[t],H=[...new Set(l.flatMap(r=>Object.keys(r)))];return [t,H.length?[H,...l.map(r=>H.map(h=>{const v=r[h];return v!=null&&typeof v==='object'?JSON.stringify(v):v??''}))]:[]]});
     const ok=await libro(sheets,'respaldo-visitas-'+today());
     if(ok){LS.set('visitas.respaldo',today());$('bkwarn').hidden=true;$('bkmsg').textContent='Copia bajada: '+T.map(t=>data[t].length+' '+t).join(', ')}}
