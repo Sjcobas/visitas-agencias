@@ -104,6 +104,9 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
 .cr{font-size:13px;line-height:1.25;font-weight:800;border-radius:6px;padding:3px 2px;text-align:center;border:1.5px solid var(--route);color:var(--route);overflow-wrap:anywhere}
 .cr.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}.cr.at{border-color:var(--no);background:var(--nobg);color:var(--no)}
 .cleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:10px 0}.cleg .cr{display:inline-block;width:16px;height:16px;padding:0;margin-right:5px;vertical-align:-3px}
+.czl{background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
+.czl button{display:grid;grid-template-columns:66px 44px minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;font-weight:400;font-size:15px;line-height:1.3;padding:8px 10px}.czl button:last-child{border-bottom:0}
+.czl button:focus-visible{outline-offset:-3px}.czl button[aria-pressed=true]{background:var(--sea)}.czl .cr{background:var(--card)}.czl .cr.ok{background:var(--okbg)}.czl .cr.at{background:var(--nobg)}.czl button>span:first-child{white-space:nowrap}.czl small{display:block;color:var(--mute);font-size:13px}
 .box h3{margin:0;font-size:17px;line-height:1.25}.mbox select,.mbox input[type=date]{display:block;width:100%;min-height:44px;margin-top:4px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
 @media(max-width:480px){nav{gap:2px;padding-left:3px;padding-right:3px}nav button{padding:6px 0;font-size:12.5px;line-height:1.15;text-align:center}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -571,8 +574,11 @@ const cEst=d=>completo(d)?'ok':d.fecha&&d.fecha<today()?'at':'';
 const cNum=d=>{const n=d.sem.replace(/\D/g,'');return /^Semana/.test(d.sem)?'S'+n+' '+d.dia.slice(0,2):n?'R'+n:d.sem};
 const cFicha=(d,x)=>{const l=act(byDay[dayKey(d)]),k=esc(dayKey(d));return `<div class="box"><h3>${esc(nom(d))}</h3><p class="addr">${x&&d.fecha?'Era para el '+esc(fCorta(d.fecha))+' · ':''}${l.filter(a=>done(a.id)).length} de ${l.length} ${TEL()?'llamados hechos':'agencias visitadas'}${cEst(d)==='ok'?' · terminado':''}</p>
   <div class="acts"><button data-cver="${k}">${TEL()?'Ver lista':'Ver recorrido'}</button>${completo(d)?'':`<button class="primary" data-ccam="${k}">${d.fecha?'Cambiar':'Poner fecha'}</button>`}</div></div>`};
+// Localidades que el nombre de la zona todavía no dice
+const masLoc=d=>d.loc&&!d.loc.split(', ').every(x=>norm(d.zona||d.dia).includes(norm(x)))?d.loc:'';
 function renderCal(){
-  const h=today();if(!calDia)calDia=h;if(!calMes)calMes=calDia.slice(0,7);
+  const h=today();if(!calDia){const prox=D.dias.find(d=>d.fecha>=h);calDia=prox&&prox.fecha.slice(0,7)!==h.slice(0,7)?prox.fecha:h} // si este mes ya no hay routings, abre en el próximo
+  if(!calMes)calMes=calDia.slice(0,7);
   const [y,m]=calMes.split('-').map(Number),ult=new Date(y,m,0).getDate(),por={};D.dias.forEach(d=>{if(d.fecha)(por[d.fecha]??=[]).push(d)});
   const finde=Object.keys(por).some(f=>f.startsWith(calMes)&&!habil(aFecha(f))),cols=finde?7:5;
   $('ctit').textContent=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'});
@@ -580,9 +586,12 @@ function renderCal(){
   for(let i=1;i<=ult;i++){const f=calMes+'-'+pad(i),w=(aFecha(f).getDay()+6)%7;if(w>=cols)continue;const l=por[f]||[];
     g+=`<button data-cd="${f}" class="${f===h?'hoy':''}" ${puesto?'':`style="grid-column:${w+1}"`} aria-pressed="${f===calDia}" aria-label="${esc(fmtDate(f))}${l.length?': '+esc(l.map(d=>nom(d)+(cEst(d)==='ok'?', terminado':cEst(d)==='at'?', atrasado':'')).join('; ')):', sin routing'}"><b>${i}</b>${l.map(d=>`<span class="cr ${cEst(d)}">${esc(cNum(d))}</span>`).join('')}</button>`;puesto=true}
   $('cgrid').style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;$('cgrid').innerHTML=g;
+  const mes=D.dias.filter(d=>d.fecha&&d.fecha.startsWith(calMes));
   const l=por[calDia]||[],atr=D.dias.filter(d=>cEst(d)==='at'&&d.fecha!==calDia),sin=D.dias.filter(d=>!d.fecha&&!completo(d));
   $('cdet').innerHTML=`<h2>${esc(fmtDate(calDia).replace(/^./,c=>c.toUpperCase()))}</h2>`+(l.map(d=>cFicha(d)).join('')||'<p class="hint">No hay ningún routing este día.</p>')
     +(calDia>=h&&D.dias.some(d=>!completo(d)&&d.fecha!==calDia)?`<div class="row"><button data-cadd="1">${l.length?'Sumar otro routing a este día':'Poner un routing este día'}</button></div>`:'')
+    +(mes.length?`<h2>Zonas de ${esc(aFecha(calMes+'-01').toLocaleDateString('es-AR',{month:'long'}))}</h2><div class="czl">${mes.map((d,i)=>{const n=act(byDay[dayKey(d)]).length,loc=masLoc(d);
+      return `<button data-cd="${d.fecha}" data-czl="1" aria-pressed="${d.fecha===calDia}"><span>${i&&mes[i-1].fecha===d.fecha?'':esc(fCorta(d.fecha))}</span><span class="cr ${cEst(d)}">${esc(cNum(d))}</span><span>${esc(d.zona||d.dia)}<small>${loc?esc(loc)+' · ':''}${n} agencias</small></span></button>`}).join('')}</div>`:'')
     +(atr.length?`<h2>Atrasados</h2><p class="hint">Pasó su fecha y quedaron agencias sin visitar. Tocá Cambiar para darles otro día.</p>${atr.map(d=>cFicha(d,true)).join('')}`:'')
     +(sin.length?`<h2>Sin fecha</h2><p class="hint">${sin.length===1?'Este routing no está':'Estos '+sin.length+' routings no están'} en el calendario.</p><div class="row"><button class="primary" data-cauto="1">Repartir en el calendario</button></div>${sin.map(d=>cFicha(d)).join('')}`:'');
 }
@@ -611,7 +620,7 @@ function repartir(){
   $('crep').onclick=()=>{const f0=$('cini').value;if(!f0||f0<today()){toast('Elegí una fecha de hoy en adelante');return}
     const oc=new Set(D.dias.map(d=>d.fecha)),f=aFecha(f0);let p='';for(const d of sin()){while(!habil(f)||oc.has(ymd(f)))f.setDate(f.getDate()+1);const x=ymd(f);oc.add(x);p=p||x;ponerFecha(d,x)}irACal(p);toast('Routings repartidos')}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cd],[data-cver],[data-ccam],[data-cadd],[data-cauto]');if(!b)return;const x=b.dataset;
-  if(x.cd){calDia=x.cd;renderCal();const n=document.querySelector(`[data-cd="${x.cd}"]`);if(n)n.focus({preventScroll:true})}
+  if(x.cd){calDia=x.cd;renderCal();const n=document.querySelector(`[data-cd="${x.cd}"]`);if(n){n.focus({preventScroll:true});if(x.czl)n.scrollIntoView({block:'center',behavior:'smooth'})}}
   else if(x.cver){const i=D.dias.findIndex(d=>dayKey(d)===x.cver);if(i>=0){view='ruta';setDay(i)}}
   else if(x.ccam){const d=porClave(x.ccam);if(d)cambiarRouting(d)}
   else if(x.cauto)repartir();
