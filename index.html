@@ -96,6 +96,16 @@ button:disabled{opacity:.55;cursor:not-allowed}.on-h{background:#2f5f8a;border-c
 .pbanner{position:sticky;top:0;z-index:15;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#f2b705;color:#13242e;padding:8px max(4vw,14px);font-size:15px}.pbanner button{min-height:36px;padding:4px 12px;background:#13242e;color:#fff;border-color:#13242e}
 body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px,light-dark(#f7e7a6,#3a3412) 18px 36px)}
 [hidden]{display:none!important}
+.calh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px}.calh h2{margin:0}.calh h2::first-letter{text-transform:uppercase}.calh button{padding:8px 16px}
+.cal{display:grid;gap:5px}.cal>span{font-size:13px;color:var(--mute);text-align:center}
+.cal button{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;min-height:74px;padding:5px;border-radius:10px;font-size:14px}
+.cal button.hoy b{background:var(--ink);color:var(--bg);border-radius:6px}.cal button b{align-self:flex-start;padding:0 5px;line-height:1.5}
+.cal button[aria-pressed=true]{border-color:var(--route);box-shadow:0 0 0 1.5px var(--route)}
+.cr{font-size:13px;line-height:1.25;font-weight:800;border-radius:6px;padding:3px 2px;text-align:center;border:1.5px solid var(--route);color:var(--route);overflow-wrap:anywhere}
+.cr.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}.cr.at{border-color:var(--no);background:var(--nobg);color:var(--no)}
+.cleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:10px 0}.cleg .cr{display:inline-block;width:16px;height:16px;padding:0;margin-right:5px;vertical-align:-3px}
+.box h3{margin:0;font-size:17px;line-height:1.25}.mbox select,.mbox input[type=date]{display:block;width:100%;min-height:44px;margin-top:4px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+@media(max-width:480px){nav{gap:2px;padding-left:3px;padding-right:3px}nav button{padding:6px 0;font-size:12.5px;line-height:1.15;text-align:center}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -117,9 +127,15 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     <p class="sub" id="dayinfo"></p>
     <div class="fig" id="fig"><svg id="map" aria-label="Mapa del recorrido del día"></svg><div id="lmap" hidden></div></div>
     <div id="aviso"></div>
-    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="gosearch">Buscar agencia</button><button id="addag2">Agregar agencia</button></div>
+    <div class="row"><a class="btn primary" id="maps" target="_blank" rel="noopener">Abrir recorrido a pie en Google Maps</a><button id="gosearch">Buscar agencia</button><button id="addag2">Agregar agencia</button><button id="camdia">Cambiar de día</button></div>
     </div>
     <ol class="stops" id="stops"></ol>
+  </section>
+  <section id="v-cal" hidden>
+    <div class="calh"><button id="cprev" aria-label="Mes anterior">‹</button><h2 id="ctit"></h2><button id="cnext" aria-label="Mes siguiente">›</button></div>
+    <div class="cal" id="cgrid"></div>
+    <div class="cleg"><span><i class="cr"></i>Pendiente</span><span><i class="cr ok"></i>Terminado</span><span><i class="cr at"></i>Atrasado</span></div>
+    <div id="cdet"></div>
   </section>
   <section id="v-buscar" hidden>
     <input class="search" id="q" type="search" placeholder="Buscar agencia, calle o localidad" autocomplete="off">
@@ -190,7 +206,7 @@ body.prueba header{background:repeating-linear-gradient(-45deg,var(--sea) 0 18px
     </div>
   </section>
 </main>
-<nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="buscar" aria-current="false">Agencias</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
+<nav><button data-v="ruta" aria-current="true">Ruta del día</button><button data-v="cal" aria-current="false">Calendario</button><button data-v="buscar" aria-current="false">Agencias</button><button data-v="parte" aria-current="false">Parte</button><button data-v="equipo" aria-current="false" id="navequipo" hidden>Equipo</button></nav>
 <div class="toast" id="toast" role="status"></div>
 <div id="modal" class="login" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle" style="margin-top:0"></h2><p class="sub" id="mtext"></p><div id="mbody"></div></div></div>
 <div id="login" class="login" hidden><form id="lform"><h1>Visitas a agencias</h1><p class="sub">Ingresá con el usuario que te dieron. Queda guardado en este dispositivo.</p>
@@ -208,6 +224,11 @@ const now=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes(
 const fmtDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'numeric',year:'numeric'})};
 const dayKey=d=>d.sem+'|'+d.dia;
 const short=d=>d.sem.replace('Semana ','S')+' · '+d.dia;
+const zonaP=d=>d.zona&&d.zona!==d.dia?d.zona:'';
+const nom=d=>short(d)+(zonaP(d)?' · '+zonaP(d):'');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),aFecha=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fCorta=s=>{const d=aFecha(s);return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+const nomF=d=>(d.fecha?fCorta(d.fecha)+' · ':'')+nom(d);
 const LS={get(k,def){try{const v=localStorage.getItem(k);const p=v?JSON.parse(v):null;return p==null?def:p}catch(e){return def}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const CFG=window.VISITAS_CONFIG||{};const DB=!!(CFG.url&&CFG.key&&/^https:\/\//.test(CFG.url));
 let SES=LS.get('visitas.sesion',null);
@@ -239,6 +260,7 @@ const OPS={
   abrirDia:(vend,fecha,hora)=>api('jornadas?on_conflict=vendedor,fecha',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({vendedor:vend,fecha,apertura:hora,cierre:null,estado:'abierta',usuario:SES&&SES.email})}),
   reabrirDia:(vend,fecha)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:null,estado:'abierta'})}),
   cerrarDia:(vend,fecha,hora)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:hora,estado:'cerrada'})}),
+  fechaDia:(vend,sem,dia,fecha)=>api('dias?vendedor=eq.'+encodeURIComponent(vend)+'&semana=eq.'+encodeURIComponent(sem)+'&dia=eq.'+encodeURIComponent(dia),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({fecha:fecha||null})}),
   agregarAgencia:row=>api('agencias',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(row)}),
   editarAgencia:(id,p)=>api('agencias?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})
 };
@@ -249,7 +271,7 @@ function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$(
 let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
 let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
-let cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
+let diaHoy=today(),cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
   RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
@@ -262,12 +284,16 @@ function setData(raw){
   refilter();
 }
 function refilter(){
+  const kc=loaded&&D.dias[cur]?dayKey(D.dias[cur]):'',pd=D.dias[+$('pday').value],kp=$('pday').value&&$('pday').value!=='all'&&pd?dayKey(pd):'';if(diaHoy!==today()){diaHoy=today();loaded=false}
   const mine=x=>!VEND||!x.vend||x.vend===VEND;
   D={dias:RAW.dias.filter(mine),ags:RAW.ags.filter(mine)};
   AG=D.ags.filter(a=>!a.sd);ALL=D.ags;BY={};ALL.forEach(a=>BY[a.id]=a);
   byDay={};AG.forEach(a=>(byDay[dayKey(a)]??=[]).push(a));Object.values(byDay).forEach(l=>l.sort((a,b)=>(a.baja-b.baja)||(a.o-b.o)));
-  D.dias=D.dias.filter(d=>byDay[dayKey(d)]);
-  if(!loaded&&D.dias.length){loaded=true;const k=LS.get('visitas.dia','');const i=D.dias.findIndex(d=>dayKey(d)===k);
+  D.dias=D.dias.filter(d=>byDay[dayKey(d)]).sort((a,b)=>(a.fecha||'9999').localeCompare(b.fecha||'9999')); // por fecha del calendario; sin fecha, al final
+  if(loaded){const i=D.dias.findIndex(d=>dayKey(d)===kc);if(i>=0)cur=i}
+  if(kp){const i=D.dias.findIndex(d=>dayKey(d)===kp);if(i>=0){if($('pday').options.length!==D.dias.length+1)fillDays();$('pday').value=i}}
+  if(!loaded&&D.dias.length){loaded=true;const k=LS.get('visitas.dia','');const hoy=D.dias.filter(d=>d.fecha===today()),elegido=LS.get('visitas.diaF','')===today();
+    const kh=hoy.length&&!elegido?dayKey(hoy.find(d=>!completo(d))||hoy[0]):k,i=D.dias.findIndex(d=>dayKey(d)===kh);
     if(i>=0)cur=i;else{const j=D.dias.findIndex(d=>act(byDay[dayKey(d)]).some(a=>!marked(a.id)));cur=j<0?0:j}}
   cur=Math.min(cur,Math.max(0,D.dias.length-1));
   const vs=$('vend');vs.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');vs.value=VEND||'';
@@ -302,6 +328,7 @@ function applyLocal(op){
   if(f==='mailParte'){setParte(a[1],a[2],a[3],a[0],'en cola');return}
   if(f==='abrirDia'){JOR=JOR.filter(j=>!(j.vendedor===a[0]&&j.fecha===a[1]));JOR.unshift({vendedor:a[0],fecha:a[1],apertura:a[2],cierre:null,estado:'abierta'});if(RAW)RAW.jor=JOR;return}
   if(f==='reabrirDia'||f==='cerrarDia'){const j=JOR.find(j=>j.vendedor===a[0]&&j.fecha===a[1]);if(j){j.estado=f==='cerrarDia'?'cerrada':'abierta';j.cierre=f==='cerrarDia'?a[2]:null}return}
+  if(f==='fechaDia'){const d=RAW&&RAW.dias.find(d=>d.vend===a[0]&&d.sem===a[1]&&d.dia===a[2]);if(d){d.fecha=a[3]||'';refilter()}return}
   if(f==='agregarAgencia'){const x=a[0];if(!RAW||RBY[x.id])return;const ag=rowToAg(x);RAW.ags.push(ag);RBY[ag.id]=ag;refilter();return}
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
     if('domicilio' in p)ag.d=p.domicilio||'';if('localidad' in p)ag.l=p.localidad||'';if('lat' in p)ag.lat=p.lat;if('lng' in p)ag.lng=p.lng;
@@ -329,7 +356,7 @@ async function load(){
   try{
     const [perf,dias,ags,vis,notas,partes,jor,ajustes]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []})]);
     const raw={perf,partes,jor,ajustes,
-      dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||''})),
+      dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||'',fecha:d.fecha||''})),
       ags:ags.map(rowToAg),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
       notas:{}};
@@ -433,7 +460,7 @@ function drawMap(list){
 }
 
 function fillDays(){
-  const hoN=ALL.filter(a=>st(a.id).st==='hp').length;if(TEL())ho=false;const opts=(TEL()?'':`<option value="ho">Home office (${hoN} en la lista)</option>`)+D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>done(a.id)).length;return `<option value="${i}">${esc(short(d))} · ${esc(d.zona)} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
+  const hoN=ALL.filter(a=>st(a.id).st==='hp').length;if(TEL())ho=false;const opts=(TEL()?'':`<option value="ho">Home office (${hoN} en la lista)</option>`)+D.dias.map((d,i)=>{const l=act(byDay[dayKey(d)]),v=l.filter(a=>done(a.id)).length;return `<option value="${i}">${esc(nomF(d))} (${v}/${l.length})${v===l.length?' ✓':''}</option>`}).join('');
   const a=$('day'),b=$('pday'),pv=b.value;a.innerHTML=opts;a.value=ho?'ho':cur;b.innerHTML='<option value="all">Todo lo del día</option>'+opts.replace(/^<option value="ho">.*?<\/option>/,'');b.value=pv||'all';
 }
 function renderJornada(){
@@ -465,7 +492,7 @@ function renderRuta(){
   const d=D.dias[cur];if(!d){$('stops').innerHTML='<li class="hint">Cargando agencias…</li>';return}
   const full=byDay[dayKey(d)],l=act(full),v=l.filter(a=>done(a.id)).length;
   $('pnum').textContent=v+'/'+l.length;$('pbar').style.width=(l.length?100*v/l.length:0)+'%';
-  const T=TEL();$('fig').hidden=T;$('dayinfo').textContent=d.loc+(T?' · '+l.length+' llamados':d.km!=null?' · '+String(d.km).replace('.',',')+' km a pie aprox.':'');
+  const T=TEL();$('fig').hidden=T;$('camdia').hidden=completo(d);$('dayinfo').textContent=(d.fecha?fCorta(d.fecha)+' · ':'')+d.loc+(T?' · '+l.length+' llamados':d.km!=null?' · '+String(d.km).replace('.',',')+' km a pie aprox.':'');
   $('aviso').innerHTML=d.aviso?`<p class="aviso">${esc(d.aviso)}</p>`:'';
   const m=$('maps');m.hidden=T||!(d.maps&&d.maps.startsWith('https://'));if(!m.hidden)m.href=d.maps;
   $('stops').innerHTML=full.map(a=>card(a,a.o)).join('');if(!T)drawMap(l);
@@ -491,14 +518,14 @@ function buildReport(selArg,dateArg){
   const addr=a=>T?[a.tel,(a.l||'')+(a.b?' ('+a.b+')':'')].filter(Boolean).join(', '):(a.d?a.d+', ':'')+(a.l||'')+(a.b?' ('+a.b+')':'');
   const listed=new Set();
   const line=(a,i)=>{listed.add(a.id);const r=st(a.id),n=nl(a);return (i+1)+'. '+a.n+'\n   '+(T?'Contacto: ':'Dirección: ')+(addr(a)||'-')+(r.st==='v'||r.st==='h'?'\n   Hora: '+r.at.slice(11):r.st==='x'?'\n   Resultado: '+W.xs:'')+(n?'\n'+n:'')+'\n'};
-  const ruta=sel==='all'||sel===''?'Día completo':dias[0].sem+', '+dias[0].dia+' ('+dias[0].zona+')';
+  const ruta=sel==='all'||sel===''?'Día completo':dias[0].sem+', '+dias[0].dia+(zonaP(dias[0])?' ('+dias[0].zona+')':'');
   let t=W.tit+'\n'+fmtDate(date)+'\n';if(VEND)t+='Vendedor: '+VEND+(T?' (telefónico)':'')+'\n';
   if(!SELLER()){const j=JOR.find(j=>j.vendedor===VEND&&j.fecha===date);t+=j?'Apertura: '+(j.apertura||'-')+' · Cierre: '+(j.cierre||'sin cerrar')+'\n':'Día no abierto\n'}
   const inRoute=new Set();let tot=0,hech=0,pendN=0;
   for(const d of dias){const l=act(byDay[dayKey(d)]);l.forEach(a=>inRoute.add(a.id));
     const ok=l.filter(a=>st(a.id).st==='v'&&onDate(a)).sort(byAt),x=l.filter(a=>st(a.id).st==='x'&&onDate(a)).sort(byAt),pend=l.filter(a=>!marked(a.id));
     const h=l.filter(a=>done(a.id)).length;tot+=l.length;hech+=h;pendN+=pend.length;
-    t+='\n'+(T?'LISTA ':'RECORRIDO ')+d.sem+', '+d.dia+' ('+d.zona+(d.loc&&d.loc!==d.zona?': '+d.loc:'')+')\n'+W.hechas+(T?' de la lista: ':' del recorrido: ')+h+' de '+l.length+'\n';
+    t+='\n'+(T?'LISTA ':'RECORRIDO ')+d.sem+', '+d.dia+(x=>x?' ('+x+')':'')([zonaP(d),d.loc!==d.zona?d.loc:''].filter(Boolean).join(': '))+'\n'+W.hechas+(T?' de la lista: ':' del recorrido: ')+h+' de '+l.length+'\n';
     t+='\n'+W.ok+'\n'+(ok.length?ok.map(line).join('\n'):T?'Ninguno':'Ninguna')+'\n';
     if(x.length)t+='\n'+W.x+'\n'+x.map(line).join('\n')+'\n';
     t+='\n'+W.pend+'\n'+(pend.length?pend.map(line).join('\n'):'Ninguna, '+(T?'lista':'recorrido')+' completo')+'\n'}
@@ -532,11 +559,65 @@ function render(){
   const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('textarea[data-draft],.mov input,.ho input,.ho textarea,.ho select,#v-equipo input,#v-equipo select')){pendingRender=true;return}
   if(view==='equipo'&&!ADMIN)view='ruta';
   pendingRender=false;fillDays();syncLabel();$('salir').hidden=!SES;$('pini').hidden=!ADMIN||PRUEBA;$('pbar2').hidden=!PRUEBA;document.body.classList.toggle('prueba',PRUEBA);
-  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?(TEL()?'Lista de llamados':'Hoja de ruta a pie'):view==='buscar'?'Todas tus agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
-  for(const v of ['ruta','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
+  $('daybar').hidden=view!=='ruta';$('vendbar').hidden=!ADMIN||view==='equipo';$('hsub').textContent=view==='ruta'?(TEL()?'Lista de llamados':'Hoja de ruta a pie'):view==='cal'?'Qué routing toca cada día':view==='buscar'?'Todas tus agencias':view==='parte'?'Resumen para enviar':'Vendedores, partes y bajas';
+  for(const v of ['ruta','cal','buscar','parte','equipo'])$('v-'+v).hidden=v!==view;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));document.querySelector('nav [data-v=ruta]').textContent=TEL()?'Llamados del día':'Ruta del día';
-  if(view==='ruta')renderRuta();else if(view==='buscar')renderBuscar();else if(view==='parte')renderParte();else renderEquipo();
+  if(view==='ruta')renderRuta();else if(view==='cal')renderCal();else if(view==='buscar')renderBuscar();else if(view==='parte')renderParte();else renderEquipo();
 }
+// ===== Calendario: cada routing tiene una fecha (dias.fecha) que se puede cambiar o intercambiar =====
+let calMes='',calDia='';
+const habil=d=>d.getDay()>0&&d.getDay()<6;
+const cEst=d=>completo(d)?'ok':d.fecha&&d.fecha<today()?'at':'';
+const cNum=d=>{const n=d.sem.replace(/\D/g,'');return /^Semana/.test(d.sem)?'S'+n+' '+d.dia.slice(0,2):n?'R'+n:d.sem};
+const cFicha=(d,x)=>{const l=act(byDay[dayKey(d)]),k=esc(dayKey(d));return `<div class="box"><h3>${esc(nom(d))}</h3><p class="addr">${x&&d.fecha?'Era para el '+esc(fCorta(d.fecha))+' · ':''}${l.filter(a=>done(a.id)).length} de ${l.length} ${TEL()?'llamados hechos':'agencias visitadas'}${cEst(d)==='ok'?' · terminado':''}</p>
+  <div class="acts"><button data-cver="${k}">${TEL()?'Ver lista':'Ver recorrido'}</button>${completo(d)?'':`<button class="primary" data-ccam="${k}">${d.fecha?'Cambiar':'Poner fecha'}</button>`}</div></div>`};
+function renderCal(){
+  const h=today();if(!calDia)calDia=h;if(!calMes)calMes=calDia.slice(0,7);
+  const [y,m]=calMes.split('-').map(Number),ult=new Date(y,m,0).getDate(),por={};D.dias.forEach(d=>{if(d.fecha)(por[d.fecha]??=[]).push(d)});
+  const finde=Object.keys(por).some(f=>f.startsWith(calMes)&&!habil(aFecha(f))),cols=finde?7:5;
+  $('ctit').textContent=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'});
+  let g=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].slice(0,cols).map(x=>`<span>${x}</span>`).join(''),puesto=false;
+  for(let i=1;i<=ult;i++){const f=calMes+'-'+pad(i),w=(aFecha(f).getDay()+6)%7;if(w>=cols)continue;const l=por[f]||[];
+    g+=`<button data-cd="${f}" class="${f===h?'hoy':''}" ${puesto?'':`style="grid-column:${w+1}"`} aria-pressed="${f===calDia}" aria-label="${esc(fmtDate(f))}${l.length?': '+esc(l.map(d=>nom(d)+(cEst(d)==='ok'?', terminado':cEst(d)==='at'?', atrasado':'')).join('; ')):', sin routing'}"><b>${i}</b>${l.map(d=>`<span class="cr ${cEst(d)}">${esc(cNum(d))}</span>`).join('')}</button>`;puesto=true}
+  $('cgrid').style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;$('cgrid').innerHTML=g;
+  const l=por[calDia]||[],atr=D.dias.filter(d=>cEst(d)==='at'&&d.fecha!==calDia),sin=D.dias.filter(d=>!d.fecha&&!completo(d));
+  $('cdet').innerHTML=`<h2>${esc(fmtDate(calDia).replace(/^./,c=>c.toUpperCase()))}</h2>`+(l.map(d=>cFicha(d)).join('')||'<p class="hint">No hay ningún routing este día.</p>')
+    +(calDia>=h&&D.dias.some(d=>!completo(d)&&d.fecha!==calDia)?`<div class="row"><button data-cadd="1">${l.length?'Sumar otro routing a este día':'Poner un routing este día'}</button></div>`:'')
+    +(atr.length?`<h2>Atrasados</h2><p class="hint">Pasó su fecha y quedaron agencias sin visitar. Tocá Cambiar para darles otro día.</p>${atr.map(d=>cFicha(d,true)).join('')}`:'')
+    +(sin.length?`<h2>Sin fecha</h2><p class="hint">${sin.length===1?'Este routing no está':'Estos '+sin.length+' routings no están'} en el calendario.</p><div class="row"><button class="primary" data-cauto="1">Repartir en el calendario</button></div>${sin.map(d=>cFicha(d)).join('')}`:'');
+}
+const ponerFecha=(d,f)=>send('fechaDia',[d.vend||VEND,d.sem,d.dia,f||'']);
+const porClave=k=>D.dias.find(d=>dayKey(d)===k);
+const irACal=f=>{closeModal();if(f&&view==='cal'){calDia=f;calMes=f.slice(0,7)}render()};
+// Reemplaza el routing d por otro: el otro toma su fecha y d pasa a la fecha del otro (o queda sin fecha si esa ya pasó).
+function reemplazar(d,o){const fd=d.fecha,fo=o.fecha&&o.fecha>=today()?o.fecha:'';ponerFecha(o,fd);ponerFecha(d,fo);irACal(fd);
+  toast(fo?`Cambiados: ${o.sem} el ${fCorta(fd)} y ${d.sem} el ${fCorta(fo)}`:`${o.sem} va el ${fCorta(fd)}. ${d.sem} quedó sin fecha`)}
+function cambiarRouting(d){
+  const h=today(),k=dayKey(d),otros=d.fecha&&d.fecha>=h?D.dias.filter(x=>x!==d&&!completo(x)&&x.fecha!==d.fecha):[];
+  const sig=aFecha(d.fecha&&d.fecha>h?d.fecha:h);if(d.fecha>=h)do sig.setDate(sig.getDate()+1);while(!habil(sig));
+  modal((d.fecha?'Cambiar ':'Poner fecha a ')+d.sem,nom(d)+(d.fecha?', previsto para el '+fCorta(d.fecha):''),
+    (otros.length?`<div class="box"><b>Hacer otro routing ese día</b><label class="f">Routing<select id="cotro">${otros.map(x=>`<option value="${esc(dayKey(x))}">${esc(nomF(x))}</option>`).join('')}</select></label><p class="hint">Se intercambian las fechas entre los dos.</p><div class="row"><button class="primary" id="cswap">Reemplazar</button></div></div>`:'')
+    +`<div class="box"><b>${d.fecha?'Pasarlo a otra fecha':'Elegir la fecha'}</b><label class="f">Fecha<input type="date" id="cfec" min="${h}" value="${ymd(sig)}"></label><p class="hint" id="cocup"></p><div class="row"><button class="${otros.length?'':'primary'}" id="cmove">${d.fecha?'Pasar a esa fecha':'Guardar fecha'}</button></div></div><div class="row"><button id="cno">Cancelar</button></div>`);
+  const oc=()=>{const f=$('cfec').value,l=D.dias.filter(x=>x.fecha===f&&dayKey(x)!==k);$('cocup').textContent=!f?'':l.length?'Ese día ya tiene '+l.map(x=>x.sem).join(' y ')+': se suman.':'Ese día está libre.'};oc();$('cfec').oninput=oc;
+  $('cno').onclick=closeModal;
+  $('cmove').onclick=()=>{const f=$('cfec').value,a=porClave(k);if(!f||f<today()){toast('Elegí una fecha de hoy en adelante');return}if(!a)return;ponerFecha(a,f);irACal(f);toast(a.sem+' va el '+fCorta(f))};
+  if(otros.length)$('cswap').onclick=()=>{const a=porClave(k),o=porClave($('cotro').value);if(a&&o)reemplazar(a,o)};
+}
+function repartir(){
+  const sin=()=>D.dias.filter(d=>!d.fecha&&!completo(d)),i=aFecha(today());while(!habil(i))i.setDate(i.getDate()+1);
+  modal('Repartir en el calendario',`Pone ${sin().length} routings en orden, uno por día, de lunes a viernes. Saltea los días que ya tienen routing. Los feriados no los saltea: esos los cambiás después.`,
+    `<label class="f">Empezar el<input type="date" id="cini" min="${today()}" value="${ymd(i)}"></label><div class="row"><button class="primary" id="crep">Repartir</button><button id="cno">Cancelar</button></div>`);
+  $('cno').onclick=closeModal;
+  $('crep').onclick=()=>{const f0=$('cini').value;if(!f0||f0<today()){toast('Elegí una fecha de hoy en adelante');return}
+    const oc=new Set(D.dias.map(d=>d.fecha)),f=aFecha(f0);let p='';for(const d of sin()){while(!habil(f)||oc.has(ymd(f)))f.setDate(f.getDate()+1);const x=ymd(f);oc.add(x);p=p||x;ponerFecha(d,x)}irACal(p);toast('Routings repartidos')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cd],[data-cver],[data-ccam],[data-cadd],[data-cauto]');if(!b)return;const x=b.dataset;
+  if(x.cd){calDia=x.cd;renderCal();const n=document.querySelector(`[data-cd="${x.cd}"]`);if(n)n.focus({preventScroll:true})}
+  else if(x.cver){const i=D.dias.findIndex(d=>dayKey(d)===x.cver);if(i>=0){view='ruta';setDay(i)}}
+  else if(x.ccam){const d=porClave(x.ccam);if(d)cambiarRouting(d)}
+  else if(x.cauto)repartir();
+  else{const l=D.dias.filter(d=>!completo(d)&&d.fecha!==calDia),f=calDia;
+    modal('Poner un routing el '+fCorta(f),'El routing que elijas pasa a esta fecha.',`<label class="f">Routing<select id="cotro">${l.map(d=>`<option value="${esc(dayKey(d))}">${esc(nomF(d))}</option>`).join('')}</select></label><div class="row"><button class="primary" id="cok">Poner ese día</button><button id="cno">Cancelar</button></div>`);
+    $('cno').onclick=closeModal;$('cok').onclick=()=>{const d=porClave($('cotro').value);if(!d)return;ponerFecha(d,f);irACal(f);toast(d.sem+' va el '+fCorta(f))}}});
 function renderEquipo(){
   if(!$('edate').value)$('edate').value=today();const date=$('edate').value;
   const rows=VENDS.map(v=>{const ags=RAW.ags.filter(a=>a.vend===v);let vi=0,x=0,n=0;ags.forEach(a=>{const r=st(a.id);if(r.at.slice(0,10)===date){if(r.st==='v'||r.st==='h')vi++;else if(r.st==='x')x++}n+=(r.notes||[]).filter(k=>k.d===date).length});
@@ -551,7 +632,7 @@ function renderEquipo(){
   $('eusers').innerHTML=PERF.map(p=>`<div class="urow"><span>${esc(p.email)}</span><input data-ucod="${esc(p.user_id)}" value="${esc(p.codigo||'')}" placeholder="Código" aria-label="Código de vendedor"><select data-urol="${esc(p.user_id)}" aria-label="Rol"><option value="vendedor"${p.rol!=='admin'?' selected':''}>Vendedor</option><option value="admin"${p.rol==='admin'?' selected':''}>Administrador</option></select><select data-utipo="${esc(p.user_id)}" aria-label="Tipo de vendedor" style="${p.rol==='admin'?'visibility:hidden':''}"><option value="presencial">Presencial</option><option value="telefonico"${p.tipo==='telefonico'?' selected':''}>Telefónico</option></select><button data-uact="${esc(p.user_id)}">Guardar</button><div class="pw"><input data-upass="${esc(p.user_id)}" type="text" placeholder="Nueva contraseña" autocomplete="off" aria-label="Nueva contraseña"><button data-upw="${esc(p.user_id)}">Cambiar contraseña</button></div></div>`).join('');
   adminInit();
 }
-function setDay(i){ho=false;if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));$('pday').value=cur;render();window.scrollTo(0,0)}
+function setDay(i){ho=false;if(!D.dias.length)return;cur=(i+D.dias.length)%D.dias.length;LS.set('visitas.dia',dayKey(D.dias[cur]));LS.set('visitas.diaF',today());$('pday').value=cur;render();window.scrollTo(0,0)}
 
 // Dictado con el reconocimiento de voz del navegador (Chrome/Android). Si no está, se usa el micrófono del teclado.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let micOk=true,rec=null,recId=null;
@@ -640,7 +721,7 @@ function checkFin(ag,force){let d=ag&&ag.sem?D.dias.find(x=>dayKey(x)===dayKey(a
   const ci=D.dias.indexOf(d);if(ci>=0&&ci!==cur&&!ho)cur=ci;
   const otros=D.dias.map((x,i)=>[x,i]).filter(([x,i])=>x!==d&&act(byDay[dayKey(x)]).some(a=>!marked(a.id)&&st(a.id).st!=='hp'));
   modal('Terminaste '+short(d),'¿Querés cerrar el día o seguir con otro routing?',`<div class="row"><button class="primary" data-m="cerrar">Cerrar el día</button><button data-m="otro">Seguir con otro routing</button></div>
-   <div id="motro" hidden><label class="f">Elegí el routing<select id="mdia" style="display:block;width:100%;min-height:44px;margin-top:4px">${hoOpt()}${otros.map(([x,i])=>`<option value="${i}">${esc(short(x))} · ${esc(x.zona)} (${act(byDay[dayKey(x)]).filter(a=>!marked(a.id)).length} pendientes)</option>`).join('')}</select></label>
+   <div id="motro" hidden><label class="f">Elegí el routing<select id="mdia" style="display:block;width:100%;min-height:44px;margin-top:4px">${hoOpt()}${otros.map(([x,i])=>`<option value="${i}">${esc(nomF(x))} (${act(byDay[dayKey(x)]).filter(a=>!marked(a.id)).length} pendientes)</option>`).join('')}</select></label>
    <div class="row"><button class="primary" data-m="ir">Ir a ese routing</button></div></div>`)}
 const hoOpt=()=>{if(TEL())return '';const n=ALL.filter(a=>st(a.id).st==='hp').length;return n?`<option value="ho">Home office (${n} en la lista)</option>`:''};
 $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target.id==='modal')closeModal();return}
@@ -659,6 +740,8 @@ $('pini').onclick=()=>{modal('¿Empezar el modo prueba?','Vas a usar el routing 
 $('pfin').onclick=()=>{modal('¿Terminar la prueba?','Se descarta todo lo que hiciste en la prueba y el routing vuelve a como estaba.','<div class="row"><button class="primary" id="fok">Terminar y descartar</button><button id="fno">Seguir probando</button></div>');
   $('fno').onclick=closeModal;$('fok').onclick=()=>{closeModal();PRUEBA=false;QP=[];LS.set('visitas.prueba',false);LS.set('visitas.pcola',[]);open={};mov={};draft={};
     const c=LS.get('visitas.cache',null);if(c&&c.ags)setData(c);render();load();toast('Prueba terminada: todo volvió a como estaba')}};
+for(const [b,n] of [['cprev',-1],['cnext',1]])$(b).onclick=()=>{const [y,m]=calMes.split('-').map(Number);calMes=ymd(new Date(y,m-1+n,1)).slice(0,7);renderCal()};
+$('camdia').onclick=()=>{if(D.dias[cur])cambiarRouting(D.dias[cur])};
 $('gosearch').onclick=()=>{view='buscar';render();window.scrollTo(0,0);setTimeout(()=>$('q').focus(),50)};
 
 $('pdate').onchange=renderParte;$('pday').onchange=renderParte;
@@ -672,7 +755,7 @@ $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=
   catch(err){$('lerr').hidden=false;$('lerr').textContent=err.auth?'Email o contraseña incorrectos':'Sin conexión, probá de nuevo'}finally{bt.disabled=false}};
 function salir(b){
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=Q.length?'Hay '+Q.length+' cambios sin subir. ¿Salir igual?':'¿Salir? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent=b.id==='salir'?'Salir':'Cerrar sesión'},4000);return}
-  SES=null;Q=[];for(const k of ['visitas.sesion','visitas.cache','visitas.cola','visitas.vend','visitas.dia','visitas.prueba','visitas.pcola'])LS.set(k,null);location.reload()}
+  SES=null;Q=[];for(const k of ['visitas.sesion','visitas.cache','visitas.cola','visitas.vend','visitas.dia','visitas.diaF','visitas.prueba','visitas.pcola'])LS.set(k,null);location.reload()}
 $('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir'));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
@@ -903,8 +986,8 @@ $('addag').onclick=()=>{if(!VEND){toast('Elegí un vendedor');return}if(!D.dias.
     $('namsg').textContent=T?'':P?(/aprox/.test(P.como||'')?'La ubiqué en forma aproximada ('+P.como.toLowerCase()+').':'Dirección ubicada.'):'No pude ubicar la dirección en el mapa: te sugiero por localidad.';
     if(!T&&!P)SUG=sugerirDias(null,l);
     $('naopts').innerHTML=`<p style="margin:12px 0 4px"><b>${SUG.length?'Dónde conviene ponerla':'No encontré un '+(T?'día':'routing')+' con agencias cerca: elegí uno'}</b></p>`
-      +SUG.map((o,k)=>`<label class="box" style="display:flex;gap:10px;align-items:flex-start;margin:6px 0;cursor:pointer"><input type="radio" name="nar" value="${k}" ${k?'':'checked'} style="width:22px;height:22px;min-height:0;margin-top:2px"><span><b>${esc(short(D.dias[o.i]))} · ${esc(D.dias[o.i].zona)}</b>${k?'':' <span class="tag">(recomendado)</span>'}<br><small>${o.txt} · hoy tiene ${o.n}</small></span></label>`).join('')
-      +`<label class="box" style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="radio" name="nar" value="otro" ${SUG.length?'':'checked'} style="width:22px;height:22px;min-height:0"><span style="flex:1">Otro: <select id="naR" style="width:100%;min-height:40px">${D.dias.map((d,i)=>`<option value="${i}"${i===cur?' selected':''}>${esc(short(d))} · ${esc(d.zona)}</option>`).join('')}</select></span></label>
+      +SUG.map((o,k)=>`<label class="box" style="display:flex;gap:10px;align-items:flex-start;margin:6px 0;cursor:pointer"><input type="radio" name="nar" value="${k}" ${k?'':'checked'} style="width:22px;height:22px;min-height:0;margin-top:2px"><span><b>${esc(nomF(D.dias[o.i]))}</b>${k?'':' <span class="tag">(recomendado)</span>'}<br><small>${o.txt} · hoy tiene ${o.n}</small></span></label>`).join('')
+      +`<label class="box" style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="radio" name="nar" value="otro" ${SUG.length?'':'checked'} style="width:22px;height:22px;min-height:0"><span style="flex:1">Otro: <select id="naR" style="width:100%;min-height:40px">${D.dias.map((d,i)=>`<option value="${i}"${i===cur?' selected':''}>${esc(nomF(d))}</option>`).join('')}</select></span></label>
       <div class="row"><button class="primary" id="naok">Agregar agencia</button></div>`;
     $('naopts').scrollIntoView({behavior:'smooth',block:'start'});
     $('naR').onchange=()=>{const r=document.querySelector('input[name=nar][value=otro]');if(r)r.checked=true};
@@ -966,7 +1049,7 @@ async function guardarExcel(){if(!UP)return;const b=$('upok');b.disabled=true;$(
       .map(l=>l.sort((x,y)=>(x.o||999)-(y.o||999)));
     const {dias,ags}=armarDias(groups,vend,true,tel);const pos={};ags.forEach(a=>pos[a.id]=a);
     const oldDia={};RAW.dias.filter(d=>d.vend===vend).forEach(d=>oldDia[d.sem+'|'+d.dia]=d);
-    dias.forEach(d=>{const o=oldDia[d.semana+'|'+d.dia];if(o&&o.zona)d.zona=o.zona});
+    dias.forEach(d=>{const o=oldDia[d.semana+'|'+d.dia];if(o&&o.zona)d.zona=o.zona;d.fecha=o&&o.fecha||null}); // la fecha va con el routing, no con el orden
     const row=(a,act)=>{const q=pos[a.id];return {id:a.id,vendedor:vend,semana:q?q.sem:(a.sem||null),dia:q?q.dia:(a.dia||null),orden:q?q.o:null,nombre:a.n,domicilio:a.d||null,localidad:a.l||null,barrio:a.b||null,email:a.e||null,telefono:a.tel||null,
       metros:q?q.m:null,tramo:q?(q.t||null):null,lat:a.lat??null,lng:a.lng??null,sin_direccion:!!a.sd,activa:act,baja_motivo:act?null:'Sacada del Excel',baja_fecha:act?null:today(),
       dir_anterior:a.dirCh?(a.old.d?a.old.d+', ':'')+a.old.l:(a.da||null),modificado:a.nueva?'Agregada (Excel) '+stamp:a.ch?'Actualizada (Excel) '+stamp:(a.mod||null)}};
