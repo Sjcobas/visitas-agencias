@@ -861,7 +861,7 @@ async function reubicar(id,espera){const pr=PRUEBA,a0=RBY[id];if(!a0)return true
   if(!m||m.lejos){if(p)send('editarAgencia',[id,{lat:p.lat,lng:p.lng}]);
     if(!T)avisarRouting(a,'Falta elegir su routing','La dirección nueva queda lejos de todos los routings'+(m?' (la agencia más cercana está a '+fmtM(m.dist)+')':'')+'. '+(a.sem?'Por ahora sigue en '+nomD(diaDe(a))+'.':''),true);return true}
   const cambia=dayKey(m.d)!==dayKey(a);moverA(a,m.d,m.pos,p);
-  if(!cambia){toast('Dirección actualizada: sigue en '+short(m.d));return true}
+  if(!cambia){toast(p&&/aproximado/.test(p.como)?'Sigue en '+short(m.d)+'. No encontré la altura: el punto del mapa es aproximado':'Dirección actualizada: sigue en '+short(m.d));return true}
   avisarMovida(a,m.d,p&&/aproximado/.test(p.como));return true}
 const diaDe=a=>RAW.dias.find(d=>d.vend===a.vend&&dayKey(d)===dayKey(a))||a,nomD=d=>short(d)+(d.fecha?', '+fCorta(d.fecha):'');
 const paradas=(d,sin)=>act(RAW.ags.filter(x=>x.vend===d.vend&&!x.sd&&dayKey(x)===dayKey(d)&&x.id!==sin)).sort((x,y)=>(x.o||0)-(y.o||0));
@@ -1219,10 +1219,13 @@ const GC=LS.get('visitas.geo2',{});
 async function geo(q,calle,ciudad){const k=calle?calle+'|'+ciudad:q;if(k in GC)return GC[k];
   const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&accept-language=es&'+(calle?'street='+encodeURIComponent(calle)+'&city='+encodeURIComponent(ciudad):'q='+encodeURIComponent(q)));
   if(!r.ok)throw new Error('El servicio de mapas no respondió');const j=await r.json();const v=j[0]?{lat:+j[0].lat,lng:+j[0].lon,nom:j[0].display_name||'',cl:j[0].class||''}:null;GC[k]=v;LS.set('visitas.geo2',GC);await sleep(1100);return v}
-const cleanDom=d=>d.replace(/\b(n[°º]|nro\.?|numero)\s*/gi,'').replace(/\s+(e\/|entre)\s.*$/i,'').replace(/\s+\d+\s*[°º].*$/,'').replace(/\s+(pb|p\.b\.)\b.*$/i,'').replace(/\b(piso|of\.?|oficina|local|dpto\.?|depto\.?)\b.*$/i,'').replace(/\s+/g,' ').trim();
+const sinPiso=d=>d.replace(/\b(n[°º]|nro\.?|numero)\s*/gi,'').replace(/\s+(e\/|entre)\s.*$/i,'').replace(/\s+\d+\s*[°º].*$/,'').replace(/\s+(pb|p\.b\.)\b.*$/i,'').replace(/\b(piso|of\.?|oficina|local|dpto\.?|depto\.?)\b.*$/i,'').replace(/\s+/g,' ').trim();
+// Deja solo calle y altura: lo que sigue a la altura (piso, depto., código postal, ciudad) hace que el mapa pierda el número y marque otra cuadra
+const cleanDom=d=>{const s=sinPiso(d.replace(/\([^)]*\)/g,' ').replace(/^[^,\d]*,\s*(?=(calle|av|avenida|diag|diagonal)\b)/i,'')),
+  m=/\b(ruta|km|camino)\b/i.test(s)?null:s.match(/^((?:(?:calle|av\.?|avenida|diag\.?|diagonal)\s+\d+(?:\s+(?:bis|[a-h]))?|\D*?\d{1,2}\s+de\s+[^\d,]+|\D*[^\d\s,.]{2,}\.?),?\s+\d+)(?=\D|$)/i);return m&&!/^(calle|av|avenida|diag|diagonal)\.?\s+\d+$/i.test(m[1])?m[1].replace(/,/g,'').replace(/\s+/g,' '):s};
 // Solo es exacta si el resultado trae la altura: sin eso, "Lavalle 1675" puede devolver la estación Lavalle
 async function ubicar(a){const caba=/caba|capital federal|ciudad aut/i.test(a.l),prov=caba?'Ciudad Autónoma de Buenos Aires':'Buenos Aires';const d=cleanDom(a.d);
-  if(d){const nro=(d.match(/\s(\d+)$/)||[])[1],ex=p=>p&&(!nro||p.nom.split(',').some(x=>x.trim()===nro)),ok=p=>({lat:p.lat,lng:p.lng,como:'Dirección'}),st=d.replace(/\s+\d+\s*$/,'');
+  if(d){const nro=(d.match(/\s(\d+)$/)||[])[1],ex=p=>p&&(nro?p.nom.split(',').some(x=>x.trim()===nro)&&(!caba||/Ciudad Aut/i.test(p.nom)):p.cl!=='highway'),ok=p=>({lat:p.lat,lng:p.lng,como:'Dirección'}),st=d.replace(/\s+\d+\s*$/,'');
     const p1=await geo(`${d}, ${a.l}, ${prov}, Argentina`);if(ex(p1))return ok(p1);
     if(nro){const p=await geo('',nro+' '+st,caba?prov:a.l);if(ex(p))return ok(p)}
     if(/^calle\s/i.test(d)){const p=await geo(`${d.replace(/^calle\s+/i,'')}, ${a.l}, ${prov}, Argentina`);if(ex(p))return ok(p)}
