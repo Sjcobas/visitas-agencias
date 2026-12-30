@@ -331,6 +331,7 @@ const OPS={
   cerrarDia:(vend,fecha,hora)=>api('jornadas?vendedor=eq.'+encodeURIComponent(vend)+'&fecha=eq.'+fecha,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cierre:hora,estado:'cerrada'})}),
   fechaDia:(vend,sem,dia,fecha)=>api('dias?vendedor=eq.'+encodeURIComponent(vend)+'&semana=eq.'+encodeURIComponent(sem)+'&dia=eq.'+encodeURIComponent(dia),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({fecha:fecha||null})}),
   agregarAgencia:row=>api('agencias',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(row)}),
+  editarDia:(vend,sem,dia,p)=>api('dias?vendedor=eq.'+encodeURIComponent(vend)+'&semana=eq.'+encodeURIComponent(sem)+'&dia=eq.'+encodeURIComponent(dia),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)}),
   editarAgencia:(id,p)=>api('agencias?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})
 };
 // Ficha de datos de la agencia: [clave en la app, columna en la base, título en el Excel]
@@ -428,15 +429,19 @@ function applyLocal(op){
   if(f==='abrirDia'){JOR=JOR.filter(j=>!(j.vendedor===a[0]&&j.fecha===a[1]));JOR.unshift({vendedor:a[0],fecha:a[1],apertura:a[2],cierre:null,estado:'abierta'});if(RAW)RAW.jor=JOR;return}
   if(f==='reabrirDia'||f==='cerrarDia'){const j=JOR.find(j=>j.vendedor===a[0]&&j.fecha===a[1]);if(j){j.estado=f==='cerrarDia'?'cerrada':'abierta';j.cierre=f==='cerrarDia'?a[2]:null}return}
   if(f==='fechaDia'){const d=RAW&&RAW.dias.find(d=>d.vend===a[0]&&d.sem===a[1]&&d.dia===a[2]);if(d){d.fecha=a[3]||'';refilter()}return}
+  if(f==='editarDia'){const d=RAW&&RAW.dias.find(d=>d.vend===a[0]&&d.sem===a[1]&&d.dia===a[2]),p=a[3];if(d){d.loc=p.localidades||'';d.n=p.agencias;d.km=p.km;d.maps=p.link_maps||'';d.aviso=p.aviso||''}return}
   if(f==='agregarAgencia'){const x=a[0];if(!RAW||RBY[x.id])return;const ag=rowToAg(x);RAW.ags.push(ag);RBY[ag.id]=ag;refilter();return}
   if(f==='editarAgencia'){const ag=RBY[a[0]];if(!ag)return;const p=a[1];
     for(const [k,c] of Object.entries(FCOLS))if(c in p)ag[k]=p[c]||'';if('lat' in p)ag.lat=p.lat;if('lng' in p)ag.lng=p.lng;
     if('activa' in p)ag.baja=!p.activa;if('baja_motivo' in p)ag.bm=p.baja_motivo||'';if('baja_fecha' in p)ag.bf=p.baja_fecha||'';
-    if('dir_anterior' in p)ag.da=p.dir_anterior||'';if('orden' in p){ag.o=p.orden;refilter()}if('modificado' in p)ag.mod=p.modificado||'';return}
+    if('dir_anterior' in p)ag.da=p.dir_anterior||'';if('metros' in p)ag.m=p.metros;if('tramo' in p)ag.t=p.tramo||'';if('sin_direccion' in p)ag.sd=!!p.sin_direccion;
+    if('semana' in p){ag.sem=p.semana||'';ag.dia=p.dia||''}if('orden' in p)ag.o=p.orden;if('orden' in p||'semana' in p)refilter();if('modificado' in p)ag.mod=p.modificado||'';return}
   if(f==='guardarVisita'){const r=S[a[0]]??={st:'',at:'',u:0,notes:[]};if((a[4]||0)>=(r.u||0)){r.st=a[2];r.at=a[3];r.u=a[4]}}
   else if(f==='agregarNota'){const r=S[a[1]]??={st:'',at:'',u:0,notes:[]};if(!r.notes.some(n=>n.nid===a[0]))r.notes.push({nid:a[0],d:a[3],t:a[4],x:a[5]})}
   else if(f==='borrarNota'){for(const r of Object.values(S))r.notes=r.notes.filter(n=>n.nid!==a[0])}
 }
+// Varios cambios juntos: se dibuja una sola vez
+function sendVarios(ops){if(!ops.length)return;ops=ops.map(([f,a])=>({f,a}));if(PRUEBA){QP.push(...ops);LS.set('visitas.pcola',QP);ops.forEach(applyLocal);render();return}Q.push(...ops);LS.set('visitas.cola',Q);ops.forEach(applyLocal);cacheAll();render();flush()}
 function send(f,a){const op={f,a};if(PRUEBA){QP.push(op);LS.set('visitas.pcola',QP);applyLocal(op);render();return}Q.push(op);LS.set('visitas.cola',Q);applyLocal(op);cacheAll();render();flush()}
 function cacheAll(){if(!RAW||PRUEBA)return;LS.set('visitas.cache',{...RAW,vis:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,{st:v.st,at:v.at,u:v.u}])),notas:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,v.notes]))})}
 async function flush(){
@@ -463,7 +468,7 @@ async function load(){
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
     if(!PRUEBA)LS.set('visitas.cache',raw);setData(raw);
     const msg=!ME?'Tu usuario no tiene perfil todavía: falta correr la actualización de la base.':(!ADMIN&&!ME.codigo)?'Tu usuario todavía no tiene una ruta asignada. Pedile al administrador que te asigne un código de vendedor.':'';
-    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();
+    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();ubicarPendientes();
   }catch(e){
     if(e.auth){showLogin(SES?'':'Ingresá de nuevo');syncLabel()}
     else{syncLabel('Sin conexión');if(!loaded||/actualización/.test(e.message)){$('err').hidden=false;$('err').textContent='No se pudo leer la base: '+e.message}}
@@ -801,13 +806,78 @@ function startMic(id){
 }
 function markMic(){document.querySelectorAll('.mic').forEach(m=>{const on=m.dataset.id===recId;m.classList.toggle('rec',on);m.textContent=on?'Detener dictado':'Dictar nota'})}
 
-// Cambia la dirección, deja nota y vuelve a ubicarla en el mapa si hay señal. "mas" son otros datos de la ficha.
-async function cambiarDir(a,nd,nl,mas={}){const id=a.id,old=(a.d?a.d+', ':'')+a.l,pr=PRUEBA,
-    mismoLugar=norm(nl)===norm(a.l)&&norm(cleanDom(nd))===norm(cleanDom(a.d)); // solo cambió piso, oficina, etc.
-  send('editarAgencia',[id,{...mas,domicilio:nd,localidad:nl,...(mismoLugar?{}:{lat:null,lng:null,lat_anterior:a.lat??null,lng_anterior:a.lng??null}),dir_anterior:old,modificado:sello()}]);
-  send('agregarNota',[Date.now().toString(36)+'d',id,a.n,today(),now(),'Cambio de dirección: antes '+old+', ahora '+nd+', '+nl]);
-  if(mismoLugar||esTel(a.vend))return;
-  try{const p=await ubicar({d:nd,l:nl}),x=RBY[id];if(p&&!/localidad/.test(p.como)&&pr===PRUEBA&&x&&x.d===nd&&x.l===nl&&x.lat==null)send('editarAgencia',[id,{lat:p.lat,lng:p.lng}])}catch(e){}}
+// Cambia la dirección, deja nota y pasa la agencia al routing de la zona nueva. "mas" son otros datos de la ficha.
+const mismoLugar=(d1,l1,d2,l2)=>norm(l1).trim()===norm(l2).trim()&&norm(cleanDom(d1))===norm(cleanDom(d2)); // solo cambió piso, oficina, etc.
+function cambiarDir(a,nd,nl,mas={}){const id=a.id,old=(a.d?a.d+', ':'')+a.l,igual=mismoLugar(nd,nl,a.d,a.l);
+  sendVarios([['editarAgencia',[id,{...mas,domicilio:nd,localidad:nl,...(igual?{}:{lat:null,lng:null,lat_anterior:a.lat??null,lng_anterior:a.lng??null}),dir_anterior:old,modificado:sello()}]],
+    ['agregarNota',[Date.now().toString(36)+'d',id,a.n,today(),now(),'Cambio de dirección: antes '+old+', ahora '+nd+', '+nl]]]);
+  if(igual||a.baja){toast('Dirección actualizada');return}
+  toast('Dirección guardada: busco su routing…');reubicar(id)}
+// Agencias con dirección nueva que todavía no se pudieron buscar en el mapa por falta de señal
+const porUbicar=()=>LS.get('visitas.ubicar',[]),marcarUbicar=(id,si)=>LS.set('visitas.ubicar',porUbicar().filter(x=>x!==id).concat(si?[id]:[]));
+let ubicando=false;
+async function ubicarPendientes(){if(ubicando||PRUEBA||!SES)return;ubicando=true;try{for(const id of porUbicar()){if(PRUEBA)break;if(!RBY[id]||RBY[id].baja){marcarUbicar(id,false);continue}if(!await reubicar(id,true))break}}finally{ubicando=false}}
+// Devuelve false solo si no hubo señal
+async function reubicar(id,espera){const pr=PRUEBA,a0=RBY[id];if(!a0)return true;const d0=a0.d,l0=a0.l,T=esTel(a0.vend);let p=null;
+  if(!T){if(!pr)marcarUbicar(id,true);
+    try{p=await ubicar({d:d0,l:l0})}catch(e){if(!espera)toast('Sin señal: la paso a su routing cuando vuelva la conexión');return false}}
+  const a=RBY[id];if(pr!==PRUEBA||!a||a.d!==d0||a.l!==l0||a.baja){if(!a||a.baja)marcarUbicar(id,false);return true}
+  if(!pr)marcarUbicar(id,false);
+  if(p&&/localidad/.test(p.como))p=null;
+  if(!T&&!p){avisarRouting(a,'Falta elegir su routing','No encontré la dirección en el mapa. '+(a.sem?'Por ahora sigue en '+nomD(diaDe(a))+'.':''),true);return true}
+  const m=T?mejorLista(a):mejorRouting(a,p,candidatos(a));
+  if(!m||m.lejos){if(p)send('editarAgencia',[id,{lat:p.lat,lng:p.lng}]);
+    if(!T)avisarRouting(a,'Falta elegir su routing','La dirección nueva queda lejos de todos los routings'+(m?' (la agencia más cercana está a '+fmtM(m.dist)+')':'')+'. '+(a.sem?'Por ahora sigue en '+nomD(diaDe(a))+'.':''),true);return true}
+  const cambia=dayKey(m.d)!==dayKey(a);moverA(a,m.d,m.pos,p);
+  if(!cambia){toast('Dirección actualizada: sigue en '+short(m.d));return true}
+  avisarMovida(a,m.d,p&&/aproximado/.test(p.como));return true}
+const diaDe=a=>RAW.dias.find(d=>d.vend===a.vend&&dayKey(d)===dayKey(a))||a,nomD=d=>short(d)+(d.fecha?', '+fCorta(d.fecha):'');
+const paradas=(d,sin)=>act(RAW.ags.filter(x=>x.vend===d.vend&&!x.sd&&dayKey(x)===dayKey(d)&&x.id!==sin)).sort((x,y)=>(x.o||0)-(y.o||0));
+// Mejor lugar para insertar un punto en un recorrido: cuánta caminata suma y en qué posición
+function mejorPos(p,l){const pts=l.filter(x=>x.lat!=null);if(!pts.length)return null;let extra=1e12,k0=0;
+  for(let k=0;k<=pts.length;k++){const A=pts[k-1],B=pts[k],c=(A?hav(A,p):0)+(B?hav(p,B):0)-(A&&B?hav(A,B):0);if(c<extra){extra=c;k0=k}}
+  const near=pts.reduce((m,x)=>hav(x,p)<hav(m,p)?x:m,pts[0]);return {extra,after:k0?pts[k0-1]:null,first:pts[0],near,dist:hav(near,p),pos:k0?l.indexOf(pts[k0-1])+1:l.indexOf(pts[0])}}
+const candidatos=a=>{const pend=!marked(a.id);return RAW.dias.filter(d=>d.vend===a.vend).map(d=>{const l=paradas(d,a.id);
+  return {d,l,actual:dayKey(d)===dayKey(a),hecho:pend&&(!!d.fecha&&d.fecha<today()||l.length>0&&l.every(x=>marked(x.id)))}}).filter(c=>c.l.length)};
+// Gana el que suma menos caminata. Se queda en el suyo si da casi lo mismo (500 m) y evita los ya hechos si hay otro cerca (1,5 km).
+function mejorRouting(a,p,cands){let b=null;for(const c of cands){const m=mejorPos(p,c.l);if(!m)continue;const s=m.extra+(c.hecho?1500:0)-(c.actual?500:0);if(!b||s<b.s)b={...m,s,d:c.d}}
+  if(b)b.lejos=b.dist>8000;return b}
+// Telefónicos: la lista con más agencias de esa localidad
+function mejorLista(a){let b=null;for(const c of candidatos(a)){const k=c.l.filter(x=>norm(x.l)===norm(a.l)).length;if(k&&(c.actual||!b||!b.actual&&k>b.k))b={...c,k,pos:c.l.length}}
+  if(b&&b.actual)b.pos=paradas(b.d).findIndex(x=>x.id===a.id);return b}
+// Pasa la agencia al routing d en la posición pos y rearma orden, tramos y datos de los dos routings
+function moverA(a,d,pos,p){const de=RAW.dias.find(x=>x.vend===a.vend&&dayKey(x)===dayKey(a)),mismo=de===d,T=esTel(a.vend),ops=[];
+  const nueva={...a,...(p?{lat:p.lat,lng:p.lng}:{})};
+  const armar=(dd,antes,l)=>{const prevDe={};antes.forEach((x,i)=>prevDe[x.id]=antes[i-1]&&antes[i-1].id);
+    l=l.map((x,i)=>{const q=l[i-1],igual=x.id!==a.id&&!(q&&q.id===a.id)&&prevDe[x.id]===(q&&q.id)&&x.id in prevDe;
+      const m=igual?x.m:T||!q||x.lat==null||q.lat==null?null:Math.round(hav(q,x)),t=igual?x.t:T||!i?'':m>2000?'Conviene transporte':'A pie';
+      const pa={};if((x.o||0)!==i+1)pa.orden=i+1;if((m??null)!==(x.m??null))pa.metros=m??null;if((t||'')!==(x.t||''))pa.tramo=t||null;
+      if(x.id===a.id){if(p){pa.lat=p.lat;pa.lng=p.lng}if(!mismo){pa.semana=dd.sem;pa.dia=dd.dia;pa.orden=i+1}if(a.sd)pa.sin_direccion=false}
+      if(Object.keys(pa).length)ops.push(['editarAgencia',[x.id,pa]]);return {...x,m}});
+    const locs=moda(l.map(x=>x.l)),largos=l.map((x,i)=>x.m>2000?i+' y '+(i+1):'').filter(Boolean);
+    ops.push(['editarDia',[a.vend,dd.sem,dd.dia,{agencias:l.length,localidades:T?locs.slice(0,6).join(', ')+(locs.length>6?' y otras':''):locs.join(', '),
+      km:T?null:Math.round(l.reduce((t,x)=>t+(x.m||0),0)/100)/10,link_maps:T||!l.length?null:recorrido(l),
+      aviso:[!T&&largos.length?TRAMOS+largos.join(', '):'',...confirmar(dd.aviso,a.n)].filter(Boolean).join(' · ')||null}]])};
+  const lD=paradas(d,a.id);lD.splice(pos,0,nueva);armar(d,mismo?paradas(d):paradas(d,a.id),lD);
+  if(de&&!mismo)armar(de,paradas(de),paradas(de,a.id));
+  if(!mismo)ops.push(['agregarNota',[Date.now().toString(36)+'r',a.id,a.n,today(),now(),(a.sem?'Pasó de '+short(a)+' a ':'Pasó a ')+short(d)+' por el cambio de dirección']]);
+  sendVarios(ops)}
+const TRAMOS='Tiene tramos de más de 2 km: conviene colectivo, tren o auto entre ';
+// Del aviso del routing deja las direcciones a confirmar, menos la de la agencia que se acaba de corregir
+const confirmar=(av,n)=>String(av||'').split(' · ').filter(x=>x&&!x.startsWith(TRAMOS)).map(x=>{const k='Confirmar domicilio antes de ir: ';if(!x.startsWith(k))return x;
+  const l=x.slice(k.length).split('), ').map((y,i,z)=>i<z.length-1?y+')':y).filter(y=>!y.startsWith(n+' ('));return l.length?k+l.join(', '):''});
+function avisarMovida(a,d,aprox){const x=RBY[a.id],l=paradas(d),i=l.findIndex(y=>y.id===a.id),hecho=d.fecha&&d.fecha<today()&&!marked(a.id);
+  avisarRouting(x,'Pasó a '+short(d),`Con la dirección nueva, ${a.n} se visita ${d.fecha?'el '+fCorta(d.fecha):'en ese routing, que todavía no tiene fecha'}${i>0?', después de '+l[i-1].n:i===0&&l.length>1?', primera del recorrido':''}.`
+    +(hecho?' Esa fecha ya pasó: queda pendiente y la ves en Atrasados del calendario.':'')+(aprox?' Encontré la calle pero no la altura: revisá que sea la zona correcta.':''))}
+function avisarRouting(a,tit,txt,elegir){if(!$('modal').hidden){toast(a.n+': '+tit.charAt(0).toLowerCase()+tit.slice(1));return}
+  const ds=RAW.dias.filter(d=>d.vend===a.vend&&paradas(d).length).sort((x,y)=>(x.fecha||'9999').localeCompare(y.fecha||'9999'));
+  modal(tit,txt,`${elegir?`<p class="hint">${esc(a.n)} · ${esc(a.d)}, ${esc(a.l)}</p>`:''}<div id="rrel" ${elegir?'':'hidden'}><label class="f">Routing<select id="rrsel">${ds.map((d,i)=>`<option value="${i}"${dayKey(d)===dayKey(a)?' selected':''}>${esc((d.fecha?fCorta(d.fecha)+' · ':'')+nom(d))}</option>`).join('')}</select></label>
+    <div class="row"><button class="primary" id="rrok">Usar este routing</button>${elegir?'<button id="rrno">Dejarla donde está</button>':''}</div></div>${elegir?'':'<div class="row" id="rrb"><button class="primary" id="rrno">Entendido</button><button id="rrver">Ver recorrido</button><button id="rrotro">Elegir otro</button></div>'}`);
+  $('rrno').onclick=closeModal;
+  $('rrok').onclick=()=>{const d=ds[+$('rrsel').value],x=RBY[a.id];closeModal();if(!d||!x)return;if(dayKey(d)===dayKey(x)){toast('Queda en '+short(d));return}
+    const dd=RAW.dias.find(y=>y.vend===d.vend&&dayKey(y)===dayKey(d)),l=paradas(dd,x.id),m=x.lat!=null?mejorPos(x,l):null;moverA(x,dd,m?m.pos:l.length);toast('Pasó a '+short(dd))};
+  if(!elegir){$('rrotro').onclick=()=>{$('rrel').hidden=false;$('rrb').hidden=true;$('rrsel').focus()};
+    $('rrver').onclick=()=>{closeModal();const b=RBY[a.id],i=D.dias.findIndex(d=>dayKey(d)===dayKey(b));if(i<0)return;view='ruta';setDay(i);setTimeout(()=>{const c=document.querySelector(`[data-card="${CSS.escape(a.id)}"]`);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl')}},80)}}}
 const sello=()=>today()+' '+now()+' · '+(SES&&SES.email||'');
 
 // ===== Ficha de datos de cada agencia =====
@@ -849,8 +919,8 @@ function abrirFicha(a){const T=esTel(a.vend);
     if(ch.includes('com')&&$('fi-comt').value==='p'&&!(/^\d+(,\d+)?%$/.test(fVal('com'))&&parseFloat(fVal('com').replace(',','.'))<=100)){mal('comp','Poné el porcentaje de comisión, por ejemplo 15.');return}
     const p={};ch.forEach(k=>{if(k!=='d'&&k!=='l')p[FCOLS[k]]=fVal(k)||null}); // solo lo que cambió, para no pisar lo que cargó otro
     const nd=fVal('d'),nl=fVal('l'),dir=ch.includes('d')||ch.includes('l');cerrarFicha();
-    if(dir)cambiarDir(x,nd,nl,p);else send('editarAgencia',[x.id,{...p,modificado:sello()}]);
-    toast('Ficha guardada')}}
+    if(dir){cambiarDir(x,nd,nl,p);return}
+    send('editarAgencia',[x.id,{...p,modificado:sello()}]);toast('Ficha guardada')}}
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=BY[id],r=st(id),act=b.dataset.act;if(!a)return;
@@ -882,11 +952,11 @@ document.addEventListener('click',e=>{
   else if(act==='mov'){mov[id]=!mov[id];render()}
   else if(act==='ver'){const i=D.dias.findIndex(d=>dayKey(d)===dayKey(a));if(i<0){toast('Esa agencia no tiene día asignado');return}
     view='ruta';setDay(i);setTimeout(()=>{const c=document.querySelector(`[data-card="${CSS.escape(id)}"]`);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl')}},80)}
-  else if(act==='dir'){const q=s=>document.querySelector(`[data-${s}="${CSS.escape(id)}"]`);const nd=q('dir').value.trim(),nl=q('loc').value.trim();
+  else if(act==='dir'){const q=s=>b.closest('.stop').querySelector(`[data-${s}]`);const nd=q('dir').value.trim(),nl=q('loc').value.trim();
     if(!nd){toast('Escribí la nueva dirección');return}if(nd===a.d&&nl===a.l){toast('La dirección es la misma');return}
-    b.blur();mov[id]=false;cambiarDir(a,nd,nl);toast('Dirección actualizada')}
+    b.blur();mov[id]=false;cambiarDir(a,nd,nl)}
   else if(act==='baja'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Seguro? Tocá de nuevo';return}
-    const m=(document.querySelector(`[data-mot="${CSS.escape(id)}"]`).value||'').trim();b.blur();mov[id]=false;
+    const m=(b.closest('.stop').querySelector('[data-mot]').value||'').trim();b.blur();mov[id]=false;
     send('editarAgencia',[id,{activa:false,baja_motivo:m,baja_fecha:today(),modificado:today()+' '+now()+' · '+(SES&&SES.email||'')}]);
     send('agregarNota',[Date.now().toString(36)+'b',id,a.n,today(),now(),'Dada de baja'+(m?': '+m:'')]);toast('Agencia dada de baja')}
   else if(act==='alta'){send('editarAgencia',[id,{activa:true,baja_motivo:null,baja_fecha:null,modificado:today()+' '+now()+' · '+(SES&&SES.email||'')}]);toast('Agencia activa de nuevo')}
@@ -964,7 +1034,7 @@ $('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
-window.addEventListener('online',flush);setInterval(flush,30000);
+window.addEventListener('online',()=>{flush();ubicarPendientes()});setInterval(flush,30000);
 const mapObs=new ResizeObserver(()=>{if(LM){LM.invalidateSize();return}if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});
 window.addEventListener('load',()=>{if(window.L&&view==='ruta')render()});mapObs.observe($('fig'));
 
@@ -1042,16 +1112,19 @@ function mapRows(rows,tel){
     .filter(a=>a.n);
 }
 // Ubicar direcciones con OpenStreetMap (1 por segundo, como pide su servicio gratuito)
-const GC=LS.get('visitas.geo',{});
-async function geo(q){if(q in GC)return GC[q];
-  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&accept-language=es&q='+encodeURIComponent(q));
-  if(!r.ok)throw new Error('El servicio de mapas no respondió');const j=await r.json();const v=j[0]?{lat:+j[0].lat,lng:+j[0].lon}:null;GC[q]=v;LS.set('visitas.geo',GC);await sleep(1100);return v}
+const GC=LS.get('visitas.geo2',{});
+async function geo(q,calle,ciudad){const k=calle?calle+'|'+ciudad:q;if(k in GC)return GC[k];
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&accept-language=es&'+(calle?'street='+encodeURIComponent(calle)+'&city='+encodeURIComponent(ciudad):'q='+encodeURIComponent(q)));
+  if(!r.ok)throw new Error('El servicio de mapas no respondió');const j=await r.json();const v=j[0]?{lat:+j[0].lat,lng:+j[0].lon,nom:j[0].display_name||'',cl:j[0].class||''}:null;GC[k]=v;LS.set('visitas.geo2',GC);await sleep(1100);return v}
 const cleanDom=d=>d.replace(/\b(n[°º]|nro\.?|numero)\s*/gi,'').replace(/\s+(e\/|entre)\s.*$/i,'').replace(/\s+\d+\s*[°º].*$/,'').replace(/\s+(pb|p\.b\.)\b.*$/i,'').replace(/\b(piso|of\.?|oficina|local|dpto\.?|depto\.?)\b.*$/i,'').replace(/\s+/g,' ').trim();
-async function ubicar(a){const prov=/caba|capital federal|ciudad aut/i.test(a.l)?'Ciudad Autónoma de Buenos Aires':'Buenos Aires';const d=cleanDom(a.d);
-  if(d){let p=await geo(`${d}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Dirección'};
-    if(/^calle\s/i.test(d)){p=await geo(`${d.replace(/^calle\s+/i,'')}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Dirección'}}
-    const st=d.replace(/\s+\d+\s*$/,'');if(st!==d){p=await geo(`${st}, ${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Solo la calle (aproximado)'}}}
-  if(a.l){const p=await geo(`${a.l}, ${prov}, Argentina`);if(p)return {...p,como:'Solo la localidad (aproximado)'}}
+// Solo es exacta si el resultado trae la altura: sin eso, "Lavalle 1675" puede devolver la estación Lavalle
+async function ubicar(a){const caba=/caba|capital federal|ciudad aut/i.test(a.l),prov=caba?'Ciudad Autónoma de Buenos Aires':'Buenos Aires';const d=cleanDom(a.d);
+  if(d){const nro=(d.match(/\s(\d+)$/)||[])[1],ex=p=>p&&(!nro||p.nom.split(',').some(x=>x.trim()===nro)),ok=p=>({lat:p.lat,lng:p.lng,como:'Dirección'}),st=d.replace(/\s+\d+\s*$/,'');
+    const p1=await geo(`${d}, ${a.l}, ${prov}, Argentina`);if(ex(p1))return ok(p1);
+    if(nro){const p=await geo('',nro+' '+st,caba?prov:a.l);if(ex(p))return ok(p)}
+    if(/^calle\s/i.test(d)){const p=await geo(`${d.replace(/^calle\s+/i,'')}, ${a.l}, ${prov}, Argentina`);if(ex(p))return ok(p)}
+    const calle=p1&&p1.cl==='highway'?p1:st!==d?await geo(`${st}, ${a.l}, ${prov}, Argentina`):null;if(calle)return {lat:calle.lat,lng:calle.lng,como:'Solo la calle (aproximado)'}}
+  if(a.l){const p=await geo(`${a.l}, ${prov}, Argentina`);if(p)return {lat:p.lat,lng:p.lng,como:'Solo la localidad (aproximado)'}}
   return null}
 // Armar días: grupos cercanos, cada día ordenado para caminar lo menos posible
 function ordenar(pts){if(pts.length<3)return pts.slice();const c={lat:pts.reduce((s,p)=>s+p.lat,0)/pts.length,lng:pts.reduce((s,p)=>s+p.lng,0)/pts.length};
@@ -1079,7 +1152,7 @@ function armarDias(groups,vend,preset,tel){
     if(tel){g.forEach(a=>{if(!isFinite(a.lat))a.lat=a.lng=null});const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.slice(0,6).join(', ')+(locs.length>6?' y otras':''),agencias:g.length,km:null,link_maps:null,aviso:null});
       ags.forEach(x=>{if(x.sem===sem&&x.dia===dia){x.m=null;x.t=''}});return}
     const link=recorrido(g);
-    const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.join(', '),agencias:g.length,km:Math.round(km/100)/10,link_maps:link,aviso:largos.length?'Tiene tramos de más de 2 km: conviene colectivo, tren o auto entre '+largos.join(', '):null})});
+    const locs=moda(g.map(a=>a.l));dias.push({orden:i+1,vendedor:vend,semana:sem,dia,zona:moda(g.map(a=>a.zona))[0]||locs[0]||'',localidades:locs.join(', '),agencias:g.length,km:Math.round(km/100)/10,link_maps:link,aviso:largos.length?TRAMOS+largos.join(', '):null})});
   return {dias,ags}}
 
 function zPreview(){const v=$('zvend').value,todo=$('ztodo').checked,d=todo?'':$('zdesde').value;if(!v){toast('Elegí el vendedor');return}
@@ -1174,8 +1247,7 @@ const fmtM=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m/10
 // Opciones de routing para una agencia nueva: por cercanía (presencial) o por localidad (telefónico o sin ubicar)
 function sugerirDias(p,loc){const out=[];
   D.dias.forEach((d,i)=>{const l=act(byDay[dayKey(d)]).slice().sort((a,b)=>(a.o||0)-(b.o||0)),pts=l.filter(a=>a.lat!=null);
-    if(p&&pts.length){let best=1e12,pos=pts.length;for(let k=0;k<=pts.length;k++){const A=pts[k-1],B=pts[k];const c=(A?hav(A,p):0)+(B?hav(p,B):0)-(A&&B?hav(A,B):0);if(c<best){best=c;pos=k}}
-      const near=pts.reduce((m,a)=>hav(a,p)<hav(m,p)?a:m,pts[0]);const after=pos?pts[pos-1]:null;
+    if(p&&pts.length){const {extra:best,after,near}=mejorPos(p,l);
       out.push({i,score:best,o:after?after.o+1:(pts[0].o||1),txt:`a ${fmtM(hav(near,p))} de ${esc(near.n)} · suma ${fmtM(best)} de caminata · quedaría ${after?'después de '+esc(after.n):'primera'}`,n:l.length})}
     else if(!p){const k=l.filter(a=>norm(a.l)===norm(loc)).length;if(k)out.push({i,score:-k,o:Math.max(0,...l.map(a=>a.o||0))+1,txt:`${k} agencia${k>1?'s':''} de ${esc(loc)}`,n:l.length})}});
   return out.sort((x,y)=>x.score-y.score||x.n-y.n).slice(0,3)}
@@ -1232,7 +1304,7 @@ $('upag').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
         if(ex.baja)dif.push('vuelve a estar activa');
         let nlat=ex.lat,nlng=ex.lng,geo=false;
         if(lat!=null&&(Math.abs(lat-(ex.lat??0))>1e-6||Math.abs(lng-(ex.lng??0))>1e-6)){nlat=lat;nlng=lng}
-        else if(dirCh){nlat=nlng=null;geo=!tel&&!!r.d}
+        else if(dirCh&&!mismoLugar(r.d,r.l,ex.d,ex.l)){nlat=nlng=null;geo=!tel&&!!r.d}
         const a={...ex,virt:r.virt,sem,dia,o:r.o||0,n:r.n,d:r.d,l:r.l,b:r.b,e:r.e,tel:r.tel,...soloF(r),lat:nlat,lng:nlng,baja:false,bm:'',bf:'',geo,ch:dif.length>0,dirCh,old:ex};
         if(dif.length)cambios.push([ex.n,dif]);final.push(a)}
       else{const sem=r.sem||'',dia=r.dia?DIAS_SEM.find(d=>norm(d)===norm(r.dia))||r.dia:'';
@@ -1254,7 +1326,12 @@ $('upag').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
   catch(err){modal('No pude leer el archivo',err.message,'<p class="hint">Tiene que ser el Excel que bajaste con "Bajar Excel" (o uno con columnas Agencia, Domicilio y Localidad), guardado como .xlsx o .csv.</p><div class="row"><button id="uperr">Entendido</button></div>');$('uperr').onclick=closeModal}};
 async function guardarExcel(){if(!UP)return;const b=$('upok');b.disabled=true;$('upno').disabled=true;const M=$('upmsg');
   try{const {vend,tel,final,faltan}=UP,baja=$('upbaja')&&$('upbaja').checked,stamp=today()+' '+now()+' · '+(SES&&SES.email||'');
-    const g=final.filter(a=>a.geo);for(let i=0;i<g.length;i++){M.textContent=`Ubicando direcciones: ${i+1} de ${g.length}…`;try{const p=await ubicar(g[i]);if(p){g[i].lat=p.lat;g[i].lng=p.lng}}catch(e){}}
+    const g=final.filter(a=>a.geo);for(let i=0;i<g.length;i++){M.textContent=`Ubicando direcciones: ${i+1} de ${g.length}…`;try{const p=await ubicar(g[i]);if(p){g[i].lat=p.lat;g[i].lng=p.lng;g[i].como=p.como}}catch(e){}}
+    // Las que cambiaron de dirección y siguen con el mismo día en el archivo pasan al routing de su zona
+    const pasan=[];if(!tel)for(const a of final){if(!a.dirCh||a.lat==null||/localidad/.test(a.como||'')||!a.sem||dayKey(a)!==dayKey(a.old)||mismoLugar(a.d,a.l,a.old.d,a.old.l))continue;
+      const cs=RAW.dias.filter(d=>d.vend===vend).map(d=>{const l=final.filter(x=>x!==a&&dayKey(x)===dayKey(d)).sort((x,y)=>(x.o||999)-(y.o||999));
+        return {d,l,actual:dayKey(d)===dayKey(a),hecho:!marked(a.id)&&(!!d.fecha&&d.fecha<today()||l.every(x=>marked(x.id)))}}).filter(c=>c.l.length);
+      const m=mejorRouting(a,a,cs);if(m&&!m.lejos&&dayKey(m.d)!==dayKey(a)){a.sem=m.d.sem;a.dia=m.d.dia;a.o=m.after?(m.after.o||999)+.5:(m.first.o||1)-.5;pasan.push([a.n,m.d])}}
     const by={};final.filter(a=>a.sem&&a.dia).forEach(a=>(by[a.sem+'|'+a.dia]??=[]).push(a));
     const groups=Object.values(by).sort((x,y)=>semN(x[0].sem)-semN(y[0].sem)||diaN(x[0].dia)-diaN(y[0].dia)||String(x[0].sem+x[0].dia).localeCompare(y[0].sem+y[0].dia))
       .map(l=>l.sort((x,y)=>(x.o||999)-(y.o||999)));
@@ -1269,7 +1346,8 @@ async function guardarExcel(){if(!UP)return;const b=$('upok');b.disabled=true;$(
     for(let i=0;i<rows.length;i+=100)await api('agencias?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows.slice(i,i+100))});
     if(dias.length)await api('dias?on_conflict=vendedor,orden',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(dias)});
     await api('dias?vendedor=eq.'+encodeURIComponent(vend)+'&orden=gt.'+dias.length,{method:'DELETE',headers:{Prefer:'return=minimal'}});
-    UP.virt.forEach(a=>send('guardarVisita',[a.id,a.n,'hp','',Date.now()]));UP=null;closeModal();toast('Listo: agencias y días actualizados');loaded=false;LS.set('visitas.dia','');await load()}
+    UP.virt.forEach(a=>send('guardarVisita',[a.id,a.n,'hp','',Date.now()]));UP=null;closeModal();toast('Listo: agencias y días actualizados');loaded=false;LS.set('visitas.dia','');await load();
+    if(pasan.length&&$('modal').hidden){modal('Pasaron al routing de su zona','Cambiaron de dirección y el archivo las dejaba en el routing anterior.',`<ul style="padding-left:20px;font-size:14px">${pasan.map(([n,d])=>`<li>${esc(n)}: ${esc(nomD(d))}</li>`).join('')}</ul><div class="row"><button class="primary" id="psok">Entendido</button></div>`);$('psok').onclick=closeModal}}
   catch(err){M.textContent='No se pudo guardar: '+err.message+(/row-level|permission/i.test(err.message)?' (falta activar el permiso en la base)':'');b.disabled=false;$('upno').disabled=false}}
 
 const cached=LS.get('visitas.cache',null);if(cached&&cached.ags){try{setData(cached)}catch(e){}}
