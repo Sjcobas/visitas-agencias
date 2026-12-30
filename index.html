@@ -155,6 +155,19 @@ details.pt{padding:12px 14px;margin:8px 0}details.pt summary{cursor:pointer;font
 .fh{font-size:16px;font-weight:600;margin:24px 0 0;padding-top:16px;border-top:1px solid var(--line)}label.f textarea{min-height:76px}.fpie{position:sticky;bottom:-20px;background:var(--card);margin:16px -20px -20px;padding:4px 20px 10px;border-top:1px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:25}.toast.show{opacity:1}
 
+/* Cartel del premio (viaje al Caribe). Los colores del dibujo son fijos: es una ilustración */
+#viaje{background:rgb(10 20 36/.6);z-index:24}
+.vbox{width:min(420px,100%);background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgb(0 0 0/.35);text-align:center}
+.vbox svg{display:block;width:100%;height:auto}.vtx{padding:18px 20px 20px}
+.vtx h2{margin:0;font-size:26px;line-height:1.15;color:var(--route)}.vtx p{margin:8px 0 0;font-size:16px}
+.vtx .vm{display:block;font-size:38px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
+.vtx .bar{margin:16px 0 6px;height:10px}.vtx .bar i{background:var(--gold)}.vtx .primary{width:100%;margin-top:18px;min-height:48px}
+.vfly{animation:vfly 2.2s cubic-bezier(.2,.7,.3,1)}@keyframes vfly{from{transform:translate(-330px,50px)}}
+.vbob{animation:vbob 2.6s ease-in-out infinite}@keyframes vbob{50%{transform:translateY(-5px)}}
+.vman{animation:vman .7s ease-in-out infinite}@keyframes vman{50%{transform:translateY(-3px)}}
+.varm{transform-origin:0 -27px;animation:varm .7s ease-in-out infinite}@keyframes varm{50%{transform:rotate(-22deg)}}
+.vpap{animation:vpap 3s linear infinite}@keyframes vpap{from{transform:translateY(-240px)}to{transform:translateY(240px)}}
+
 /* Navegación */
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:5}
 nav button{border-radius:0;flex-direction:column;gap:3px;min-height:54px;padding:4px 0;border:0;background:transparent;color:var(--mute);font-size:12.5px;line-height:1.15}
@@ -228,6 +241,24 @@ nav button[aria-current=true]{color:var(--route);font-weight:600;box-shadow:inse
   <section id="v-equipo" hidden>
     <label class="f">Fecha<input type="date" id="edate"></label>
     <div class="scroll"><table class="tbl" id="eres"></table></div>
+    <h2>Premio: viaje al Caribe</h2>
+    <div class="box">
+      <p class="sub" id="vres" style="margin:0"></p><div class="bar" id="vresb" style="height:10px;margin:10px 0 0" hidden><i style="background:var(--gold)"></i></div>
+      <form id="sform">
+        <label class="f">Día de la venta<input type="date" id="sfecha" required></label>
+        <label class="f">Venta del día (USD)<input id="smonto" inputmode="decimal" autocomplete="off" placeholder="Ej: 2.500"></label>
+        <div class="row"><button class="primary" id="ssave">Cargar venta</button><button type="button" id="vver">Ver cartel</button></div>
+      </form>
+      <p class="sub" id="smsg" role="status"></p>
+      <div id="slista"></div>
+      <details id="vconf" style="margin-top:12px"><summary style="cursor:pointer;font-weight:500">Configurar el premio</summary>
+      <form id="vform">
+        <label class="f">Meta (USD)<input id="vmeta" inputmode="numeric" autocomplete="off" placeholder="Ej: 90.000"></label>
+        <label class="f">Para quién es<select id="vvend"></select></label>
+        <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="von"> Mostrar el cartel al abrir la app</label>
+        <div class="row"><button class="primary" id="vsave">Guardar</button></div><p class="sub" id="vmsg" role="status"></p>
+      </form></details>
+    </div>
     <h2>Partes guardados</h2><div id="epartes"></div>
     <h2>Copia de respaldo</h2>
     <div class="box"><p class="aviso" id="bkwarn" hidden>Todavía no bajaste la copia de hoy.</p>
@@ -278,6 +309,7 @@ nav button[aria-current=true]{color:var(--route);font-weight:600;box-shadow:inse
 <nav><button data-v="ruta" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg><span>Ruta del día</span></button><button data-v="cal" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span>Calendario</span></button><button data-v="buscar" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg><span>Agencias</span></button><button data-v="parte" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></svg><span>Parte</span></button><button data-v="equipo" aria-current="false" id="navequipo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.300.8 3.500 2.700 3.500 5.500"/></svg><span>Equipo</span></button></nav>
 <div class="toast" id="toast" role="status"></div>
 <div id="modal" class="login" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle" style="margin-top:0"></h2><p class="sub" id="mtext"></p><div id="mbody"></div></div></div>
+<div id="viaje" class="login" hidden><div class="vbox" role="dialog" aria-modal="true" aria-labelledby="vtit"><div id="vdib"></div><div class="vtx"><h2 id="vtit"></h2><div id="vcta"></div><button class="primary" id="vok">¡Vamos!</button></div></div></div>
 <div id="login" class="login" hidden><form id="lform"><img class="marca" src="logo-completo.png" alt="GT Representaciones Turísticas" width="640" height="552"><h1>Visitas a agencias</h1><p class="sub">Ingresá con el usuario que te dieron. Queda guardado en este dispositivo.</p>
 <label class="f">Email<input id="lmail" type="email" autocomplete="username" required></label>
 <label class="f">Contraseña<input id="lpass" type="password" autocomplete="current-password" required></label>
@@ -342,14 +374,14 @@ const rowToAg=a=>({...Object.fromEntries(FICHA.map(([k,c])=>[k,a[c]||''])),id:a.
   vend:a.vendedor||'',tel:a.telefono||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''});
 function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$('lerr').hidden=!msg}
 
-let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
+let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[],VENTAS=null;
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
 let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
 let HIST={}; // visitas de meses anteriores: id -> [{st,at,sem,dia}], de la más vieja a la más nueva
 let diaHoy=today(),cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
-  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];HIST=raw.hist||{};RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
+  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];VENTAS=raw.ventas||null;HIST=raw.hist||{};RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
   const uid=SES&&(SES.uid||jwtSub(SES.at));ME=PERF.find(p=>p.user_id===uid)||null;ADMIN=!!ME&&ME.rol==='admin';
   VENDS=[...new Set([...PERF.filter(p=>p.codigo).map(p=>p.codigo),...RAW.ags.map(a=>a.vend).filter(Boolean)])].sort();
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
@@ -458,8 +490,8 @@ async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
   try{
-    const [perf,dias,ags,vis,notas,partes,jor,ajustes,hist,meses]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []}),...['visitas_historial','meses_organizados'].map(t=>all(t,t==='visitas_historial'?'fecha_hora,id':'mes,vendedor').catch(e=>{if(e.auth)throw e;return []}))]);
-    const raw={perf,partes,jor,ajustes,
+    const [perf,dias,ags,vis,notas,partes,jor,ajustes,ventas,hist,meses]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []}),all('ventas','fecha.desc,creado.desc,id').catch(e=>{if(e.auth)throw e;return null}),...['visitas_historial','meses_organizados'].map(t=>all(t,t==='visitas_historial'?'fecha_hora,id':'mes,vendedor').catch(e=>{if(e.auth)throw e;return []}))]);
+    const raw={perf,partes,jor,ajustes,ventas,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||'',fecha:d.fecha||''})),
       ags:ags.map(rowToAg),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
@@ -468,7 +500,7 @@ async function load(){
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
     if(!PRUEBA)LS.set('visitas.cache',raw);setData(raw);
     const msg=!ME?'Tu usuario no tiene perfil todavía: falta correr la actualización de la base.':(!ADMIN&&!ME.codigo)?'Tu usuario todavía no tiene una ruta asignada. Pedile al administrador que te asigne un código de vendedor.':'';
-    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();ubicarPendientes();
+    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();ubicarPendientes();viajeAlAbrir();
   }catch(e){
     if(e.auth){showLogin(SES?'':'Ingresá de nuevo');syncLabel()}
     else{syncLabel('Sin conexión');if(!loaded||/actualización/.test(e.message)){$('err').hidden=false;$('err').textContent='No se pudo leer la base: '+e.message}}
@@ -965,7 +997,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-uact
   const cod=document.querySelector(`[data-ucod="${CSS.escape(uid)}"]`).value.trim().toUpperCase(),rol=document.querySelector(`[data-urol="${CSS.escape(uid)}"]`).value,tipo=document.querySelector(`[data-utipo="${CSS.escape(uid)}"]`).value;
   const old=(PERF.find(p=>p.user_id===uid)||{}).codigo||'';
   b.disabled=true;try{
-    if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
+    if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});await premioRenombrar(old,cod);if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
     await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol,tipo})});
     toast(old&&cod&&old!==cod?'Código cambiado: '+old+' ahora es '+cod+', con todos sus datos':'Usuario guardado');load()}
   catch(err){toast('No se pudo guardar: '+err.message)}finally{b.disabled=false}});
@@ -1025,7 +1057,7 @@ $('copy').onclick=()=>{const t=buildReport().t;(navigator.clipboard?navigator.cl
 $('sendp').onclick=()=>{const b=$('sendp');if(parteEnviado(today())&&parteEnviado(today())!=='en cola'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Enviar de nuevo? Tocá otra vez';setTimeout(()=>{b.dataset.sure='';renderParte()},4000);return}b.dataset.sure='';enviarParte()};
 $('savep').onclick=()=>{const r=buildReport();if(!r.t)return;send('guardarParte',[r.date,r.ruta,r.t,r.vend]);toast('Parte guardado')};
 $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=true;$('lerr').hidden=true;
-  try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';load()}
+  try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';viajeVisto=false;load()}
   catch(err){$('lerr').hidden=false;$('lerr').textContent=err.auth?'Email o contraseña incorrectos':'Sin conexión, probá de nuevo'}finally{bt.disabled=false}};
 function salir(b){
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=Q.length?'Hay '+Q.length+' cambios sin subir. ¿Salir igual?':'¿Salir? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent=b.id==='salir'?'Salir':'Cerrar sesión'},4000);return}
@@ -1033,10 +1065,81 @@ function salir(b){
 $('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir'));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')ocultaDesde=Date.now();else if(ocultaDesde&&Date.now()-ocultaDesde>30*60000)viajeVisto=false;
+  if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
 window.addEventListener('online',()=>{flush();ubicarPendientes()});setInterval(flush,30000);
 const mapObs=new ResizeObserver(()=>{if(LM){LM.invalidateSize();return}if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});
 window.addEventListener('load',()=>{if(window.L&&view==='ruta')render()});mapObs.observe($('fig'));
+
+// ===== Premio: cartel que ve el vendedor al abrir la app =====
+// La meta está en ajustes (clave 'premio'); cada venta es una fila de la tabla ventas y se descuenta sola.
+let viajeVisto=false,ocultaDesde=0; // se muestra una vez por apertura; volver después de 30 minutos cuenta como abrirla de nuevo
+const premio=()=>{try{const p=JSON.parse(AJ.premio||'null');return p&&p.meta>0?p:null}catch(e){return null}};
+// Cuenta del premio en centavos, para no arrastrar decimales. Sin ventas leídas no hay cuenta.
+const cuenta=p=>{if(!p||!VENTAS)return null;const c=VENTAS.filter(x=>x.vendedor===p.v).reduce((t,x)=>t+Math.round(x.monto*100),0);return {...p,vendido:c/100,falta:Math.max(0,p.meta*100-c)/100}};
+const usd=n=>{const [e,d]=(Number.isInteger(+n)?String(+n):(+n).toFixed(2)).split('.');return 'USD '+e.replace(/\B(?=(\d{3})+$)/g,'.')+(d?','+d:'')};
+function viajeDibujo(p,llego){
+  const t=llego?1:p,x=62+t*226,y=112-Math.sin(t*Math.PI)*44-t*14,mx=llego?292:52,my=llego?209:213;
+  const palma='<path d="M345 200q-9-42 5-78" stroke="#8a5a2b" stroke-width="7" fill="none" stroke-linecap="round"/><g fill="#2f9e63"><path d="M350 122q-26-20-46 6 24-8 46-6z"/><path d="M350 122q-12-30-38-22 24 4 38 22z"/><path d="M350 122q8-30 34-24-22 6-34 24z"/><path d="M350 122q28-14 44 12-22-12-44-12z"/><path d="M350 122q-20 4-24 28 10-18 24-28z"/><path d="M350 122q20 6 22 30-8-18-22-30z"/></g><circle cx="347" cy="127" r="4" fill="#6b4420"/><circle cx="354" cy="128" r="4" fill="#6b4420"/>';
+  const avion='<path d="M-42-4-54-26h11l17 20z" fill="#d9a036"/><path d="M-50 0q4-9 20-9h52q18 0 26 11-6 8-24 8h-54q-14 0-20-10z" fill="#fff" stroke="#052c63" stroke-width="2"/><path d="M30-7q10 1 15 7h-13z" fill="#7fb5ff"/><g fill="#0b56a6"><circle cx="-24" cy="-2" r="2.6"/><circle cx="-13" cy="-2" r="2.6"/><circle cx="-2" cy="-2" r="2.6"/><circle cx="9" cy="-2" r="2.6"/><circle cx="20" cy="-2" r="2.6"/></g><path d="M8 3-14 26h-11l11-23z" fill="#0b56a6" stroke="#052c63" stroke-width="1.5" stroke-linejoin="round"/>';
+  const hombre='<path d="M-3-20-7 0M3-20 7 0" stroke="#052c63" stroke-width="5" stroke-linecap="round"/><rect x="-8" y="-42" width="16" height="25" rx="6" fill="#d9542b"/><path d="M-6-37-14-24" stroke="#e8b48a" stroke-width="4" stroke-linecap="round"/><g class="varm" style="transform-origin:6px -37px"><path d="M6-37 17-51" stroke="#e8b48a" stroke-width="4" stroke-linecap="round"/></g><circle cy="-50" r="8" fill="#e8b48a"/><path d="M-13-54h26" stroke="#d9a036" stroke-width="3.5" stroke-linecap="round"/><path d="M-8-55q0-9 8-9t8 9z" fill="#d9a036"/><path d="M-1-50h7" stroke="#16202c" stroke-width="3" stroke-linecap="round"/><path d="M0-45.5q3 2 5-.5" stroke="#8a4a2b" stroke-width="1.5" fill="none"/>'
+    +'<path d="M-20-19v-6h9v6" stroke="#5b3413" stroke-width="2.5" fill="none"/><rect x="-28" y="-19" width="25" height="18" rx="3" fill="#a5642c" stroke="#5b3413" stroke-width="1.5"/><path d="M-22-19v18M-9-19v18" stroke="#d9a036" stroke-width="2"/>';
+  const pap=!llego?'':[0,1.5].map((d,k)=>`<g class="vpap" style="animation-delay:-${d}s">`+Array.from({length:22},(_,i)=>`<rect x="${(i*37+k*19)%396}" y="${(i*61+k*30)%236}" width="6" height="9" rx="1" transform="rotate(${i*40%180} ${(i*37+k*19)%396} ${(i*61+k*30)%236})" fill="${['#d9a036','#d9542b','#fff','#2f9e63','#0b56a6'][i%5]}"/>`).join('')+'</g>').join('');
+  return `<svg viewBox="0 0 400 230" role="img" aria-label="${llego?'El viajero ya está en la playa':'Un avión vuela hacia una playa del Caribe y un viajero espera con su valija'}"><defs><linearGradient id="vcielo" x2="0" y2="1"><stop stop-color="#4aa8ea"/><stop offset="1" stop-color="#cfeefb"/></linearGradient></defs>
+<rect width="400" height="230" fill="url(#vcielo)"/><circle cx="338" cy="44" r="22" fill="#ffd66b"/><g fill="#fff" opacity=".85"><path d="M40 52a11 11 0 0 1 20-7 14 14 0 0 1 26 5 9 9 0 0 1 2 17H44a9 9 0 0 1-4-15z"/><path d="M200 38a8 8 0 0 1 15-5 10 10 0 0 1 19 4 7 7 0 0 1 1 12h-32a7 7 0 0 1-3-11z"/></g>
+<rect y="158" width="400" height="72" fill="#17a7b8"/><path d="M0 170q20-7 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0" stroke="#fff" stroke-width="2" fill="none" opacity=".5"/>
+<path d="M0 194q60-10 104 8 26 12 34 28H0z" fill="#b9c3cf"/><path d="M226 230q22-34 84-38 56-3 90 6v32z" fill="#f5dfa6"/>${palma}
+<path d="M62 112Q175 10 288 98" stroke="#fff" stroke-width="2.5" stroke-dasharray="2 8" stroke-linecap="round" fill="none"/>
+<g transform="translate(${mx} ${my})"><g class="vman">${hombre}</g></g>
+<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="vfly"><g class="vbob">${avion}</g></g></g>${pap}</svg>`}
+function verViaje(p){
+  const llego=p.falta===0,av=1-p.falta/p.meta,pc=Math.min(99,Math.floor(av*100)),nom=String(p.v||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+  $('vdib').innerHTML=viajeDibujo(av,llego);
+  $('vtit').textContent=llego?`¡Lo lograste, ${nom}!`:`¡Vamos, ${nom}!`;
+  $('vcta').innerHTML=llego?'<p>Te ganaste tu viaje al Caribe. ¡A preparar la valija!</p>':`<p>Estás a solo <b class="vm">${usd(p.falta)}</b> de ganarte tu viaje al Caribe</p>`+(p.vendido?`<div class="bar"><i style="width:${pc}%"></i></div><span class="tag">Ya sumaste ${usd(p.vendido)} de ${usd(p.meta)}</span>`:'');
+  $('vok').textContent=llego?'¡A festejar!':'¡Vamos!';$('viaje').hidden=false;$('vok').focus()}
+function viajeAlAbrir(){
+  const p=cuenta(premio()),ae=document.activeElement;
+  if(viajeVisto||!SES||ADMIN||!p||!p.on||!ME||ME.codigo!==p.v||!$('modal').hidden||!$('login').hidden)return;
+  if(ae&&ae.closest('main')&&ae.matches('input,textarea,select'))return; // está escribiendo: queda para la próxima
+  viajeVisto=true;verViaje(p)}
+const cerrarViaje=()=>{$('viaje').hidden=true};
+$('vok').onclick=cerrarViaje;$('viaje').onclick=e=>{if(e.target===$('viaje'))cerrarViaje()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('viaje').hidden)cerrarViaje()});
+const leerMonto=i=>{const t=$(i).value.trim().replace(/^(usd|u\$s|\$)\s*/i,'');if(!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$|^\d+\.\d{1,2}$/.test(t))return null;
+  const n=/^\d+\.\d{1,2}$/.test(t)?+t:+t.replace(/\./g,'').replace(',','.');return n>0&&n<1e9?n:null};
+let ventaId='',verTodas=false; // el id se mantiene si falla el envío, para no cargar dos veces la misma venta
+function viajeForm(){
+  const p=premio(),c=cuenta(p);if(!$('sfecha').value)$('sfecha').value=today();$('ssave').disabled=$('vver').disabled=!c;
+  if(!p)$('vconf').open=true;
+  $('vres').innerHTML=!VENTAS?'No se pudieron leer las ventas. Tocá "Guardado" arriba para reintentar.':!c?'Primero guardá la meta del premio.':(c.falta?`Faltan <b style="display:block;font-size:26px;line-height:1.3;color:var(--ink)">${usd(c.falta)}</b>`:'<b style="display:block;font-size:20px;color:var(--ok)">¡Meta alcanzada!</b>')+`${esc(c.v)} vendió ${usd(c.vendido)} de ${usd(c.meta)}`;
+  $('vresb').hidden=!c;if(c)$('vresb').firstChild.style.width=Math.min(100,c.vendido/c.meta*100)+'%';
+  const l=c?VENTAS.filter(x=>x.vendedor===c.v):[],ver=verTodas?l:l.slice(0,7);
+  $('slista').innerHTML=l.length?`<table class="tbl"><thead><tr><th>Día</th><th class="n">Venta</th><th></th></tr></thead><tbody>${ver.map(x=>`<tr><td>${esc(x.fecha.split('-').reverse().join('/'))}</td><td class="n">${usd(x.monto)}</td><td class="n"><button type="button" data-vdel="${esc(x.id)}" style="min-height:36px;padding:4px 10px;font-size:14px">Borrar</button></td></tr>`).join('')}</tbody></table>${l.length>ver.length?`<button type="button" id="smas">Ver las ${l.length} ventas</button>`:''}`:'';
+  if($('vform').dataset.dirty)return;
+  $('vvend').innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');$('vvend').value=p&&VENDS.includes(p.v)?p.v:VENDS.includes('MARCOS')?'MARCOS':VENDS[0]||'';
+  $('vmeta').value=p?usd(p.meta).slice(4):'';$('von').checked=!p||p.on!==false}
+async function guardarPremio(p){const valor=JSON.stringify(p);await api('ajustes?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{clave:'premio',valor}])});AJ.premio=valor}
+async function premioRenombrar(viejo,nuevo){try{await api('ventas?vendedor=eq.'+encodeURIComponent(viejo),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({vendedor:nuevo})});
+  const p=premio();if(p&&p.v===viejo)await guardarPremio({...p,v:nuevo})}catch(e){toast('El código cambió, pero no el del premio: '+e.message)}}
+$('sform').onsubmit=async e=>{e.preventDefault();const p=premio(),m=leerMonto('smonto'),fecha=$('sfecha').value,msg=t=>$('smsg').textContent=t;if(!p||!VENTAS)return;
+  if(!m){msg('Escribí el monto con números, por ejemplo 2.500 o 2.500,50.');return}if(fecha>today()){msg('El día de la venta no puede ser futuro.');return}
+  const b=$('ssave');b.disabled=true;ventaId=ventaId||Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const row={id:ventaId,vendedor:p.v,fecha,monto:m,usuario:SES&&SES.email};
+  try{await api('ventas?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
+    ventaId='';VENTAS=[row,...VENTAS.filter(x=>x.id!==row.id)].sort((a,b)=>b.fecha.localeCompare(a.fecha));RAW.ventas=VENTAS;$('smonto').value='';const c=cuenta(p);
+    msg('Cargada: '+usd(m)+'. '+(c.falta?'Ahora faltan '+usd(c.falta)+'.':'¡Llegó a la meta!'))}
+  catch(err){msg('No se pudo cargar: '+err.message)}viajeForm()};
+$('slista').onclick=async e=>{if(e.target.id==='smas'){verTodas=true;viajeForm();return}
+  const b=e.target.closest('[data-vdel]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Borrar? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent='Borrar'},4000);return}
+  b.disabled=true;try{await api('ventas?id=eq.'+encodeURIComponent(b.dataset.vdel),{method:'DELETE',headers:{Prefer:'return=minimal'}});VENTAS=VENTAS.filter(x=>x.id!==b.dataset.vdel);RAW.ventas=VENTAS;$('smsg').textContent='Venta borrada. El monto volvió a sumarse a lo que falta.'}
+  catch(err){$('smsg').textContent='No se pudo borrar: '+err.message}viajeForm()};
+$('vver').onclick=()=>{const c=cuenta(premio());if(c)verViaje(c)};
+$('vform').oninput=()=>{$('vform').dataset.dirty='1'};
+$('vform').onsubmit=async e=>{e.preventDefault();const meta=leerMonto('vmeta'),v=$('vvend').value;if(!meta||!v){$('vmsg').textContent=v?'Escribí la meta con números, por ejemplo 90.000.':'Elegí para quién es.';return}
+  const b=$('vsave'),p={v,meta,on:$('von').checked};b.disabled=true;
+  try{await guardarPremio(p);delete $('vform').dataset.dirty;viajeForm();$('vmsg').textContent=p.on?'Guardado. '+v+' lo ve la próxima vez que abra la app.':'Guardado. El cartel queda apagado.'}
+  catch(err){$('vmsg').textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
 
 // ===== Administrador: nuevos vendedores y carga de routings desde Excel =====
 const DIAS_SEM=['Lunes','Martes','Miércoles','Jueves','Viernes'];
@@ -1048,7 +1151,7 @@ function adminInit(){
   {const z=$('zvend'),pz=z.value;z.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');if(VENDS.includes(pz))z.value=pz;if(!$('zdesde').value)$('zdesde').value=today()}
   const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
   for(const [i,k] of [['ajpara','partes_para'],['ajsvc','emailjs_service'],['ajtpl','emailjs_template'],['ajkey','emailjs_key']]){const el=$(i);if(!el.dataset.dirty)el.value=AJ[k]||''}
-  rTipo();
+  rTipo();viajeForm();
   {const x=$('xvend'),pv=x.value;x.innerHTML='<option value="*">Todos los vendedores</option>'+VENDS.map(v=>`<option>${esc(v)}</option>`).join('');x.value=pv||VEND||'*';
    const lb=LS.get('visitas.respaldo','');$('bkwarn').hidden=lb===today();$('bkmsg').textContent=lb?'Última copia bajada en este dispositivo: '+lb.split('-').reverse().join('/'):''}
 }
@@ -1237,7 +1340,7 @@ function exportarAgencias(vend){const list=RAW.ags.filter(a=>vend==='*'||a.vend=
 $('xlsag').onclick=()=>exportarAgencias(VEND||'*');
 $('xgo').onclick=()=>exportarAgencias($('xvend').value);
 $('bkgo').onclick=async()=>{const b=$('bkgo');b.disabled=true;$('bkmsg').textContent='Leyendo la base…';
-  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes','visitas_historial','meses_organizados'],data={};
+  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes','visitas_historial','meses_organizados','ventas'],data={};
     for(const t of T)data[t]=await all(t,t==='perfiles'?'email':t==='dias'?'orden':t==='ajustes'?'clave':t==='notas'?'creado':t==='visitas_historial'?'id,fecha_hora':t==='agencias'||t==='visitas'?'id':t==='meses_organizados'?'mes':'fecha').catch(e=>{if(e.auth)throw e;return []});
     const sheets=T.map(t=>{const l=data[t],H=[...new Set(l.flatMap(r=>Object.keys(r)))];return [t,H.length?[H,...l.map(r=>H.map(h=>{const v=r[h];return v!=null&&typeof v==='object'?JSON.stringify(v):v??''}))]:[]]});
     const ok=await libro(sheets,'respaldo-visitas-'+today());
