@@ -155,6 +155,19 @@ details.pt{padding:12px 14px;margin:8px 0}details.pt summary{cursor:pointer;font
 .fh{font-size:16px;font-weight:600;margin:24px 0 0;padding-top:16px;border-top:1px solid var(--line)}label.f textarea{min-height:76px}.fpie{position:sticky;bottom:-20px;background:var(--card);margin:16px -20px -20px;padding:4px 20px 10px;border-top:1px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:25}.toast.show{opacity:1}
 
+/* Cartel del premio (viaje al Caribe). Los colores del dibujo son fijos: es una ilustración */
+#viaje{background:rgb(10 20 36/.6);z-index:24}
+.vbox{width:min(420px,100%);background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgb(0 0 0/.35);text-align:center}
+.vbox svg{display:block;width:100%;height:auto}.vtx{padding:18px 20px 20px}
+.vtx h2{margin:0;font-size:26px;line-height:1.15;color:var(--route)}.vtx p{margin:8px 0 0;font-size:16px}
+.vtx .vm{display:block;font-size:38px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
+.vtx .bar{margin:16px 0 6px;height:10px}.vtx .bar i{background:var(--gold)}.vtx .primary{width:100%;margin-top:18px;min-height:48px}
+.vfly{animation:vfly 2.2s cubic-bezier(.2,.7,.3,1)}@keyframes vfly{from{transform:translate(-330px,50px)}}
+.vbob{animation:vbob 2.6s ease-in-out infinite}@keyframes vbob{50%{transform:translateY(-5px)}}
+.vman{animation:vman .7s ease-in-out infinite}@keyframes vman{50%{transform:translateY(-3px)}}
+.varm{transform-origin:0 -27px;animation:varm .7s ease-in-out infinite}@keyframes varm{50%{transform:rotate(-22deg)}}
+.vpap{animation:vpap 3s linear infinite}@keyframes vpap{from{transform:translateY(-240px)}to{transform:translateY(240px)}}
+
 /* Navegación */
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:5}
 nav button{border-radius:0;flex-direction:column;gap:3px;min-height:54px;padding:4px 0;border:0;background:transparent;color:var(--mute);font-size:12.5px;line-height:1.15}
@@ -228,6 +241,15 @@ nav button[aria-current=true]{color:var(--route);font-weight:600;box-shadow:inse
   <section id="v-equipo" hidden>
     <label class="f">Fecha<input type="date" id="edate"></label>
     <div class="scroll"><table class="tbl" id="eres"></table></div>
+    <h2>Premio: viaje al Caribe</h2>
+    <form class="box" id="vform">
+      <label class="f">Cuánto falta (USD)<input id="vfalta" inputmode="numeric" autocomplete="off" placeholder="Ej: 90.000"></label>
+      <label class="f">Meta total (USD, opcional)<input id="vtotal" inputmode="numeric" autocomplete="off" placeholder="Ej: 150.000"></label>
+      <label class="f">Para quién es<select id="vvend"></select></label>
+      <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="von"> Mostrar el cartel al abrir la app</label>
+      <p class="hint">Con la meta total, el avión avanza hacia la playa a medida que baja el monto. Con 0 en "Cuánto falta" aparece el festejo.</p>
+      <div class="row"><button class="primary" id="vsave">Guardar</button><button type="button" id="vver">Ver cómo queda</button></div><p class="sub" id="vmsg" role="status"></p>
+    </form>
     <h2>Partes guardados</h2><div id="epartes"></div>
     <h2>Copia de respaldo</h2>
     <div class="box"><p class="aviso" id="bkwarn" hidden>Todavía no bajaste la copia de hoy.</p>
@@ -278,6 +300,7 @@ nav button[aria-current=true]{color:var(--route);font-weight:600;box-shadow:inse
 <nav><button data-v="ruta" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg><span>Ruta del día</span></button><button data-v="cal" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span>Calendario</span></button><button data-v="buscar" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg><span>Agencias</span></button><button data-v="parte" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></svg><span>Parte</span></button><button data-v="equipo" aria-current="false" id="navequipo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.300.8 3.500 2.700 3.500 5.500"/></svg><span>Equipo</span></button></nav>
 <div class="toast" id="toast" role="status"></div>
 <div id="modal" class="login" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle" style="margin-top:0"></h2><p class="sub" id="mtext"></p><div id="mbody"></div></div></div>
+<div id="viaje" class="login" hidden><div class="vbox" role="dialog" aria-modal="true" aria-labelledby="vtit"><div id="vdib"></div><div class="vtx"><h2 id="vtit"></h2><div id="vcta"></div><button class="primary" id="vok">¡Vamos!</button></div></div></div>
 <div id="login" class="login" hidden><form id="lform"><img class="marca" src="logo-completo.png" alt="GT Representaciones Turísticas" width="640" height="552"><h1>Visitas a agencias</h1><p class="sub">Ingresá con el usuario que te dieron. Queda guardado en este dispositivo.</p>
 <label class="f">Email<input id="lmail" type="email" autocomplete="username" required></label>
 <label class="f">Contraseña<input id="lpass" type="password" autocomplete="current-password" required></label>
@@ -468,7 +491,7 @@ async function load(){
     notas.forEach(n=>(raw.notas[n.id]??=[]).push({nid:n.nid,d:n.fecha,t:n.hora,x:n.nota}));
     if(!PRUEBA)LS.set('visitas.cache',raw);setData(raw);
     const msg=!ME?'Tu usuario no tiene perfil todavía: falta correr la actualización de la base.':(!ADMIN&&!ME.codigo)?'Tu usuario todavía no tiene una ruta asignada. Pedile al administrador que te asigne un código de vendedor.':'';
-    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();ubicarPendientes();
+    $('err').hidden=!msg;$('err').textContent=msg;render();flush();organizarMes();ubicarPendientes();viajeAlAbrir();
   }catch(e){
     if(e.auth){showLogin(SES?'':'Ingresá de nuevo');syncLabel()}
     else{syncLabel('Sin conexión');if(!loaded||/actualización/.test(e.message)){$('err').hidden=false;$('err').textContent='No se pudo leer la base: '+e.message}}
@@ -1025,7 +1048,7 @@ $('copy').onclick=()=>{const t=buildReport().t;(navigator.clipboard?navigator.cl
 $('sendp').onclick=()=>{const b=$('sendp');if(parteEnviado(today())&&parteEnviado(today())!=='en cola'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Enviar de nuevo? Tocá otra vez';setTimeout(()=>{b.dataset.sure='';renderParte()},4000);return}b.dataset.sure='';enviarParte()};
 $('savep').onclick=()=>{const r=buildReport();if(!r.t)return;send('guardarParte',[r.date,r.ruta,r.t,r.vend]);toast('Parte guardado')};
 $('lform').onsubmit=async e=>{e.preventDefault();const bt=$('lbtn');bt.disabled=true;$('lerr').hidden=true;
-  try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';load()}
+  try{await auth({email:$('lmail').value.trim(),password:$('lpass').value},'password');$('login').hidden=true;$('lpass').value='';viajeVisto=false;load()}
   catch(err){$('lerr').hidden=false;$('lerr').textContent=err.auth?'Email o contraseña incorrectos':'Sin conexión, probá de nuevo'}finally{bt.disabled=false}};
 function salir(b){
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=Q.length?'Hay '+Q.length+' cambios sin subir. ¿Salir igual?':'¿Salir? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent=b.id==='salir'?'Salir':'Cerrar sesión'},4000);return}
@@ -1033,10 +1056,58 @@ function salir(b){
 $('logout').onclick=()=>salir($('logout'));$('salir').onclick=()=>salir($('salir'));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('sync').onclick=()=>{load();toast('Actualizando…')};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')ocultaDesde=Date.now();else if(ocultaDesde&&Date.now()-ocultaDesde>30*60000)viajeVisto=false;
+  if(document.visibilityState==='visible'&&!Q.length)load();else flush()});
 window.addEventListener('online',()=>{flush();ubicarPendientes()});setInterval(flush,30000);
 const mapObs=new ResizeObserver(()=>{if(LM){LM.invalidateSize();return}if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});
 window.addEventListener('load',()=>{if(window.L&&view==='ruta')render()});mapObs.observe($('fig'));
+
+// ===== Premio: cartel que ve el vendedor al abrir la app. Se guarda en ajustes, clave 'premio' =====
+let viajeVisto=false,ocultaDesde=0; // se muestra una vez por apertura; volver después de 30 minutos cuenta como abrirla de nuevo
+const premio=()=>{try{const p=JSON.parse(AJ.premio||'null');return p&&Number.isFinite(p.falta)?p:null}catch(e){return null}};
+const usd=n=>'USD '+String(n).replace(/\B(?=(\d{3})+$)/g,'.');
+function viajeDibujo(p,llego){
+  const t=llego?1:p,x=62+t*226,y=112-Math.sin(t*Math.PI)*44-t*14,mx=llego?292:52,my=llego?209:213;
+  const palma='<path d="M345 200q-9-42 5-78" stroke="#8a5a2b" stroke-width="7" fill="none" stroke-linecap="round"/><g fill="#2f9e63"><path d="M350 122q-26-20-46 6 24-8 46-6z"/><path d="M350 122q-12-30-38-22 24 4 38 22z"/><path d="M350 122q8-30 34-24-22 6-34 24z"/><path d="M350 122q28-14 44 12-22-12-44-12z"/><path d="M350 122q-20 4-24 28 10-18 24-28z"/><path d="M350 122q20 6 22 30-8-18-22-30z"/></g><circle cx="347" cy="127" r="4" fill="#6b4420"/><circle cx="354" cy="128" r="4" fill="#6b4420"/>';
+  const avion='<path d="M-42-4-54-26h11l17 20z" fill="#d9a036"/><path d="M-50 0q4-9 20-9h52q18 0 26 11-6 8-24 8h-54q-14 0-20-10z" fill="#fff" stroke="#052c63" stroke-width="2"/><path d="M30-7q10 1 15 7h-13z" fill="#7fb5ff"/><g fill="#0b56a6"><circle cx="-24" cy="-2" r="2.6"/><circle cx="-13" cy="-2" r="2.6"/><circle cx="-2" cy="-2" r="2.6"/><circle cx="9" cy="-2" r="2.6"/><circle cx="20" cy="-2" r="2.6"/></g><path d="M8 3-14 26h-11l11-23z" fill="#0b56a6" stroke="#052c63" stroke-width="1.5" stroke-linejoin="round"/>';
+  const hombre='<path d="M-3-20-7 0M3-20 7 0" stroke="#052c63" stroke-width="5" stroke-linecap="round"/><rect x="-8" y="-42" width="16" height="25" rx="6" fill="#d9542b"/><path d="M-6-37-14-24" stroke="#e8b48a" stroke-width="4" stroke-linecap="round"/><g class="varm" style="transform-origin:6px -37px"><path d="M6-37 17-51" stroke="#e8b48a" stroke-width="4" stroke-linecap="round"/></g><circle cy="-50" r="8" fill="#e8b48a"/><path d="M-13-54h26" stroke="#d9a036" stroke-width="3.5" stroke-linecap="round"/><path d="M-8-55q0-9 8-9t8 9z" fill="#d9a036"/><path d="M-1-50h7" stroke="#16202c" stroke-width="3" stroke-linecap="round"/><path d="M0-45.5q3 2 5-.5" stroke="#8a4a2b" stroke-width="1.5" fill="none"/>'
+    +'<path d="M-20-19v-6h9v6" stroke="#5b3413" stroke-width="2.5" fill="none"/><rect x="-28" y="-19" width="25" height="18" rx="3" fill="#a5642c" stroke="#5b3413" stroke-width="1.5"/><path d="M-22-19v18M-9-19v18" stroke="#d9a036" stroke-width="2"/>';
+  const pap=!llego?'':[0,1.5].map((d,k)=>`<g class="vpap" style="animation-delay:-${d}s">`+Array.from({length:22},(_,i)=>`<rect x="${(i*37+k*19)%396}" y="${(i*61+k*30)%236}" width="6" height="9" rx="1" transform="rotate(${i*40%180} ${(i*37+k*19)%396} ${(i*61+k*30)%236})" fill="${['#d9a036','#d9542b','#fff','#2f9e63','#0b56a6'][i%5]}"/>`).join('')+'</g>').join('');
+  return `<svg viewBox="0 0 400 230" role="img" aria-label="${llego?'El viajero ya está en la playa':'Un avión vuela hacia una playa del Caribe y un viajero espera con su valija'}"><defs><linearGradient id="vcielo" x2="0" y2="1"><stop stop-color="#4aa8ea"/><stop offset="1" stop-color="#cfeefb"/></linearGradient></defs>
+<rect width="400" height="230" fill="url(#vcielo)"/><circle cx="338" cy="44" r="22" fill="#ffd66b"/><g fill="#fff" opacity=".85"><path d="M40 52a11 11 0 0 1 20-7 14 14 0 0 1 26 5 9 9 0 0 1 2 17H44a9 9 0 0 1-4-15z"/><path d="M200 38a8 8 0 0 1 15-5 10 10 0 0 1 19 4 7 7 0 0 1 1 12h-32a7 7 0 0 1-3-11z"/></g>
+<rect y="158" width="400" height="72" fill="#17a7b8"/><path d="M0 170q20-7 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0" stroke="#fff" stroke-width="2" fill="none" opacity=".5"/>
+<path d="M0 194q60-10 104 8 26 12 34 28H0z" fill="#b9c3cf"/><path d="M226 230q22-34 84-38 56-3 90 6v32z" fill="#f5dfa6"/>${palma}
+<path d="M62 112Q175 10 288 98" stroke="#fff" stroke-width="2.5" stroke-dasharray="2 8" stroke-linecap="round" fill="none"/>
+<g transform="translate(${mx} ${my})"><g class="vman">${hombre}</g></g>
+<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="vfly"><g class="vbob">${avion}</g></g></g>${pap}</svg>`}
+function verViaje(p){
+  const llego=p.falta===0,av=p.total>p.falta?1-p.falta/p.total:null,pc=av==null?0:Math.min(99,Math.floor(av*100)),nom=String(p.v||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+  $('vdib').innerHTML=viajeDibujo(av==null?.4:av,llego);
+  $('vtit').textContent=llego?`¡Lo lograste, ${nom}!`:`¡Vamos, ${nom}!`;
+  $('vcta').innerHTML=llego?'<p>Te ganaste tu viaje al Caribe. ¡A preparar la valija!</p>':`<p>Estás a solo <b class="vm">${usd(p.falta)}</b> de ganarte tu viaje al Caribe</p>`+(av==null?'':`<div class="bar"><i style="width:${pc}%"></i></div><span class="tag">Ya recorriste el ${pc}% del camino</span>`);
+  $('vok').textContent=llego?'¡A festejar!':'¡Vamos!';$('viaje').hidden=false;$('vok').focus()}
+function viajeAlAbrir(){
+  const p=premio(),ae=document.activeElement;
+  if(viajeVisto||!SES||ADMIN||!p||!p.on||!ME||ME.codigo!==p.v||!$('modal').hidden||!$('login').hidden)return;
+  if(ae&&ae.closest('main')&&ae.matches('input,textarea,select'))return; // está escribiendo: queda para la próxima
+  viajeVisto=true;verViaje(p)}
+const cerrarViaje=()=>{$('viaje').hidden=true};
+$('vok').onclick=cerrarViaje;$('viaje').onclick=e=>{if(e.target===$('viaje'))cerrarViaje()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('viaje').hidden)cerrarViaje()});
+function viajeForm(){const f=$('vform');if(f.dataset.dirty)return;const p=premio()||{},n=x=>Number.isFinite(x)&&x!==null?usd(x).slice(4):'';
+  $('vvend').innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');$('vvend').value=VENDS.includes(p.v)?p.v:VENDS.includes('MARCOS')?'MARCOS':VENDS[0]||'';
+  $('vfalta').value=n(p.falta);$('vtotal').value=n(p.total);$('von').checked=p.on!==false}
+function leerViaje(){const num=i=>{const t=$(i).value.trim().replace(/^(usd|u\$s|\$)\s*/i,'').replace(/,\d{1,2}$/,'');if(!t)return null;return /^\d+$|^\d{1,3}([. ]\d{3})+$/.test(t)?+t.replace(/\D/g,''):NaN};
+  const falta=num('vfalta'),total=num('vtotal');let m='';
+  if(falta===null)m='Escribí cuánto falta. Si ya llegó a la meta, poné 0.';else if(Number.isNaN(falta)||Number.isNaN(total))m='Escribí el monto solo con números, por ejemplo 90.000.';
+  else if(total!==null&&total<falta)m='La meta total no puede ser menor que lo que falta.';else if(!$('vvend').value)m='Elegí para quién es.';
+  $('vmsg').textContent=m;return m?null:{v:$('vvend').value,falta,total,on:$('von').checked}}
+$('vform').oninput=()=>{$('vform').dataset.dirty='1'};
+$('vver').onclick=()=>{const p=leerViaje();if(p)verViaje(p)};
+$('vform').onsubmit=async e=>{e.preventDefault();const p=leerViaje();if(!p)return;const b=$('vsave'),valor=JSON.stringify(p);b.disabled=true;
+  try{await api('ajustes?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{clave:'premio',valor}])});
+    AJ.premio=valor;delete $('vform').dataset.dirty;viajeForm();$('vmsg').textContent=p.on?'Guardado. '+p.v+' lo ve la próxima vez que abra la app.':'Guardado. El cartel queda apagado.'}
+  catch(err){$('vmsg').textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
 
 // ===== Administrador: nuevos vendedores y carga de routings desde Excel =====
 const DIAS_SEM=['Lunes','Martes','Miércoles','Jueves','Viernes'];
@@ -1048,7 +1119,7 @@ function adminInit(){
   {const z=$('zvend'),pz=z.value;z.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');if(VENDS.includes(pz))z.value=pz;if(!$('zdesde').value)$('zdesde').value=today()}
   const rv=$('rvend'),pv=rv.value;rv.innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('')||'<option value="">Primero creá un vendedor</option>';if(VENDS.includes(pv))rv.value=pv;
   for(const [i,k] of [['ajpara','partes_para'],['ajsvc','emailjs_service'],['ajtpl','emailjs_template'],['ajkey','emailjs_key']]){const el=$(i);if(!el.dataset.dirty)el.value=AJ[k]||''}
-  rTipo();
+  rTipo();viajeForm();
   {const x=$('xvend'),pv=x.value;x.innerHTML='<option value="*">Todos los vendedores</option>'+VENDS.map(v=>`<option>${esc(v)}</option>`).join('');x.value=pv||VEND||'*';
    const lb=LS.get('visitas.respaldo','');$('bkwarn').hidden=lb===today();$('bkmsg').textContent=lb?'Última copia bajada en este dispositivo: '+lb.split('-').reverse().join('/'):''}
 }
