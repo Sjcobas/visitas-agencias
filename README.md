@@ -5,6 +5,7 @@ Se abre desde cualquier celular o PC con el link de GitHub Pages y se puede inst
 
 - `index.html`: la app completa.
 - `config.js`: dirección y clave pública de la base (Supabase).
+- `logo-gt.png` y `logo-completo.png`: logo de la empresa (encabezado e ingreso).
 - `sw.js` y `manifest.webmanifest`: para que se instale y abra sin señal.
 
 Los datos (agencias, visitas, notas y partes) están en Supabase y solo se ven con usuario y contraseña.
