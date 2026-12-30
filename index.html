@@ -242,14 +242,23 @@ nav button[aria-current=true]{color:var(--route);font-weight:600;box-shadow:inse
     <label class="f">Fecha<input type="date" id="edate"></label>
     <div class="scroll"><table class="tbl" id="eres"></table></div>
     <h2>Premio: viaje al Caribe</h2>
-    <form class="box" id="vform">
-      <label class="f">Cuánto falta (USD)<input id="vfalta" inputmode="numeric" autocomplete="off" placeholder="Ej: 90.000"></label>
-      <label class="f">Meta total (USD, opcional)<input id="vtotal" inputmode="numeric" autocomplete="off" placeholder="Ej: 150.000"></label>
-      <label class="f">Para quién es<select id="vvend"></select></label>
-      <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="von"> Mostrar el cartel al abrir la app</label>
-      <p class="hint">Con la meta total, el avión avanza hacia la playa a medida que baja el monto. Con 0 en "Cuánto falta" aparece el festejo.</p>
-      <div class="row"><button class="primary" id="vsave">Guardar</button><button type="button" id="vver">Ver cómo queda</button></div><p class="sub" id="vmsg" role="status"></p>
-    </form>
+    <div class="box">
+      <p class="sub" id="vres" style="margin:0"></p><div class="bar" id="vresb" style="height:10px;margin:10px 0 0" hidden><i style="background:var(--gold)"></i></div>
+      <form id="sform">
+        <label class="f">Día de la venta<input type="date" id="sfecha" required></label>
+        <label class="f">Venta del día (USD)<input id="smonto" inputmode="decimal" autocomplete="off" placeholder="Ej: 2.500"></label>
+        <div class="row"><button class="primary" id="ssave">Cargar venta</button><button type="button" id="vver">Ver cartel</button></div>
+      </form>
+      <p class="sub" id="smsg" role="status"></p>
+      <div id="slista"></div>
+      <details id="vconf" style="margin-top:12px"><summary style="cursor:pointer;font-weight:500">Configurar el premio</summary>
+      <form id="vform">
+        <label class="f">Meta (USD)<input id="vmeta" inputmode="numeric" autocomplete="off" placeholder="Ej: 90.000"></label>
+        <label class="f">Para quién es<select id="vvend"></select></label>
+        <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="von"> Mostrar el cartel al abrir la app</label>
+        <div class="row"><button class="primary" id="vsave">Guardar</button></div><p class="sub" id="vmsg" role="status"></p>
+      </form></details>
+    </div>
     <h2>Partes guardados</h2><div id="epartes"></div>
     <h2>Copia de respaldo</h2>
     <div class="box"><p class="aviso" id="bkwarn" hidden>Todavía no bajaste la copia de hoy.</p>
@@ -365,14 +374,14 @@ const rowToAg=a=>({...Object.fromEntries(FICHA.map(([k,c])=>[k,a[c]||''])),id:a.
   vend:a.vendedor||'',tel:a.telefono||'',baja:a.activa===false,bm:a.baja_motivo||'',bf:a.baja_fecha||'',da:a.dir_anterior||'',mod:a.modificado||''});
 function showLogin(msg){$('login').hidden=false;$('lerr').textContent=msg||'';$('lerr').hidden=!msg}
 
-let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[];
+let AJ={},RAW=null,D={dias:[],ags:[]},AG=[],ALL=[],BY={},RBY={},byDay={},ME=null,ADMIN=false,VEND=null,VENDS=[],PERF=[],PARTES=[],VENTAS=null;
 let S={};                       // id -> {st,at,u,notes:[{nid,d,t,x}]}
 let Q=LS.get('visitas.cola',[]);if(!Array.isArray(Q))Q=[];// cambios que faltan mandar a la planilla
 let HIST={}; // visitas de meses anteriores: id -> [{st,at,sem,dia}], de la más vieja a la más nueva
 let diaHoy=today(),cur=0,view='ruta',filt='all',open={},mov={},callf={},draft={},pendingRender=false,busy=false,loaded=false;
 
 function setData(raw){
-  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];HIST=raw.hist||{};RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
+  RAW=raw;PERF=raw.perf||[];AJ=Object.fromEntries((raw.ajustes||[]).map(x=>[x.clave,x.valor||'']));JOR=raw.jor||[];RAW.jor=JOR;PARTES=raw.partes||[];VENTAS=raw.ventas||null;HIST=raw.hist||{};RBY={};RAW.ags.forEach(a=>RBY[a.id]=a);
   const uid=SES&&(SES.uid||jwtSub(SES.at));ME=PERF.find(p=>p.user_id===uid)||null;ADMIN=!!ME&&ME.rol==='admin';
   VENDS=[...new Set([...PERF.filter(p=>p.codigo).map(p=>p.codigo),...RAW.ags.map(a=>a.vend).filter(Boolean)])].sort();
   if(ADMIN){const k=LS.get('visitas.vend','');VEND=VENDS.includes(k)?k:(VENDS.includes(VEND)?VEND:VENDS[0]||null)}else VEND=ME&&ME.codigo||null;
@@ -481,8 +490,8 @@ async function load(){
   if(!DB){$('err').hidden=false;$('err').textContent='Falta configurar la base de datos (archivo config.js).';syncLabel();return}
   if(!SES){showLogin();syncLabel();return}
   try{
-    const [perf,dias,ags,vis,notas,partes,jor,ajustes,hist,meses]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []}),...['visitas_historial','meses_organizados'].map(t=>all(t,t==='visitas_historial'?'fecha_hora,id':'mes,vendedor').catch(e=>{if(e.auth)throw e;return []}))]);
-    const raw={perf,partes,jor,ajustes,
+    const [perf,dias,ags,vis,notas,partes,jor,ajustes,ventas,hist,meses]=await Promise.all([all('perfiles','email').catch(e=>{if(e.auth)throw e;throw new Error('falta correr la actualización de la base (actualizar_v2.sql)')}),all('dias','orden'),all('agencias','id'),all('visitas','id'),all('notas','creado'),all('partes','fecha.desc'),all('jornadas','fecha.desc').catch(e=>{if(e.auth)throw e;return []}),all('ajustes','clave').catch(e=>{if(e.auth)throw e;return []}),all('ventas','fecha.desc,creado.desc,id').catch(e=>{if(e.auth)throw e;return null}),...['visitas_historial','meses_organizados'].map(t=>all(t,t==='visitas_historial'?'fecha_hora,id':'mes,vendedor').catch(e=>{if(e.auth)throw e;return []}))]);
+    const raw={perf,partes,jor,ajustes,ventas,
       dias:dias.map(d=>({sem:d.semana,dia:d.dia,zona:d.zona,loc:d.localidades||'',n:d.agencias,km:d.km,maps:d.link_maps||'',aviso:d.aviso||'',vend:d.vendedor||'',fecha:d.fecha||''})),
       ags:ags.map(rowToAg),
       vis:Object.fromEntries(vis.map(v=>[v.id,{st:E2S[v.estado]||'',at:v.fecha_hora||'',u:+v.actualizado||0}])),
@@ -988,7 +997,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-uact
   const cod=document.querySelector(`[data-ucod="${CSS.escape(uid)}"]`).value.trim().toUpperCase(),rol=document.querySelector(`[data-urol="${CSS.escape(uid)}"]`).value,tipo=document.querySelector(`[data-utipo="${CSS.escape(uid)}"]`).value;
   const old=(PERF.find(p=>p.user_id===uid)||{}).codigo||'';
   b.disabled=true;try{
-    if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
+    if(old&&cod&&old!==cod){await api('rpc/renombrar_vendedor',{method:'POST',body:JSON.stringify({p_viejo:old,p_nuevo:cod})});await premioRenombrar(old,cod);if(VEND===old){VEND=cod;LS.set('visitas.vend',cod)}}
     await api('perfiles?user_id=eq.'+encodeURIComponent(uid),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({codigo:cod||null,nombre:cod||null,rol,tipo})});
     toast(old&&cod&&old!==cod?'Código cambiado: '+old+' ahora es '+cod+', con todos sus datos':'Usuario guardado');load()}
   catch(err){toast('No se pudo guardar: '+err.message)}finally{b.disabled=false}});
@@ -1062,10 +1071,13 @@ window.addEventListener('online',()=>{flush();ubicarPendientes()});setInterval(f
 const mapObs=new ResizeObserver(()=>{if(LM){LM.invalidateSize();return}if(view==='ruta'&&D.dias[cur])drawMap(byDay[dayKey(D.dias[cur])])});
 window.addEventListener('load',()=>{if(window.L&&view==='ruta')render()});mapObs.observe($('fig'));
 
-// ===== Premio: cartel que ve el vendedor al abrir la app. Se guarda en ajustes, clave 'premio' =====
+// ===== Premio: cartel que ve el vendedor al abrir la app =====
+// La meta está en ajustes (clave 'premio'); cada venta es una fila de la tabla ventas y se descuenta sola.
 let viajeVisto=false,ocultaDesde=0; // se muestra una vez por apertura; volver después de 30 minutos cuenta como abrirla de nuevo
-const premio=()=>{try{const p=JSON.parse(AJ.premio||'null');return p&&Number.isFinite(p.falta)?p:null}catch(e){return null}};
-const usd=n=>'USD '+String(n).replace(/\B(?=(\d{3})+$)/g,'.');
+const premio=()=>{try{const p=JSON.parse(AJ.premio||'null');return p&&p.meta>0?p:null}catch(e){return null}};
+// Cuenta del premio en centavos, para no arrastrar decimales. Sin ventas leídas no hay cuenta.
+const cuenta=p=>{if(!p||!VENTAS)return null;const c=VENTAS.filter(x=>x.vendedor===p.v).reduce((t,x)=>t+Math.round(x.monto*100),0);return {...p,vendido:c/100,falta:Math.max(0,p.meta*100-c)/100}};
+const usd=n=>{const [e,d]=(Number.isInteger(+n)?String(+n):(+n).toFixed(2)).split('.');return 'USD '+e.replace(/\B(?=(\d{3})+$)/g,'.')+(d?','+d:'')};
 function viajeDibujo(p,llego){
   const t=llego?1:p,x=62+t*226,y=112-Math.sin(t*Math.PI)*44-t*14,mx=llego?292:52,my=llego?209:213;
   const palma='<path d="M345 200q-9-42 5-78" stroke="#8a5a2b" stroke-width="7" fill="none" stroke-linecap="round"/><g fill="#2f9e63"><path d="M350 122q-26-20-46 6 24-8 46-6z"/><path d="M350 122q-12-30-38-22 24 4 38 22z"/><path d="M350 122q8-30 34-24-22 6-34 24z"/><path d="M350 122q28-14 44 12-22-12-44-12z"/><path d="M350 122q-20 4-24 28 10-18 24-28z"/><path d="M350 122q20 6 22 30-8-18-22-30z"/></g><circle cx="347" cy="127" r="4" fill="#6b4420"/><circle cx="354" cy="128" r="4" fill="#6b4420"/>';
@@ -1081,32 +1093,52 @@ function viajeDibujo(p,llego){
 <g transform="translate(${mx} ${my})"><g class="vman">${hombre}</g></g>
 <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="vfly"><g class="vbob">${avion}</g></g></g>${pap}</svg>`}
 function verViaje(p){
-  const llego=p.falta===0,av=p.total>p.falta?1-p.falta/p.total:null,pc=av==null?0:Math.min(99,Math.floor(av*100)),nom=String(p.v||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
-  $('vdib').innerHTML=viajeDibujo(av==null?.4:av,llego);
+  const llego=p.falta===0,av=1-p.falta/p.meta,pc=Math.min(99,Math.floor(av*100)),nom=String(p.v||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+  $('vdib').innerHTML=viajeDibujo(av,llego);
   $('vtit').textContent=llego?`¡Lo lograste, ${nom}!`:`¡Vamos, ${nom}!`;
-  $('vcta').innerHTML=llego?'<p>Te ganaste tu viaje al Caribe. ¡A preparar la valija!</p>':`<p>Estás a solo <b class="vm">${usd(p.falta)}</b> de ganarte tu viaje al Caribe</p>`+(av==null?'':`<div class="bar"><i style="width:${pc}%"></i></div><span class="tag">Ya recorriste el ${pc}% del camino</span>`);
+  $('vcta').innerHTML=llego?'<p>Te ganaste tu viaje al Caribe. ¡A preparar la valija!</p>':`<p>Estás a solo <b class="vm">${usd(p.falta)}</b> de ganarte tu viaje al Caribe</p>`+(p.vendido?`<div class="bar"><i style="width:${pc}%"></i></div><span class="tag">Ya sumaste ${usd(p.vendido)} de ${usd(p.meta)}</span>`:'');
   $('vok').textContent=llego?'¡A festejar!':'¡Vamos!';$('viaje').hidden=false;$('vok').focus()}
 function viajeAlAbrir(){
-  const p=premio(),ae=document.activeElement;
+  const p=cuenta(premio()),ae=document.activeElement;
   if(viajeVisto||!SES||ADMIN||!p||!p.on||!ME||ME.codigo!==p.v||!$('modal').hidden||!$('login').hidden)return;
   if(ae&&ae.closest('main')&&ae.matches('input,textarea,select'))return; // está escribiendo: queda para la próxima
   viajeVisto=true;verViaje(p)}
 const cerrarViaje=()=>{$('viaje').hidden=true};
 $('vok').onclick=cerrarViaje;$('viaje').onclick=e=>{if(e.target===$('viaje'))cerrarViaje()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('viaje').hidden)cerrarViaje()});
-function viajeForm(){const f=$('vform');if(f.dataset.dirty)return;const p=premio()||{},n=x=>Number.isFinite(x)&&x!==null?usd(x).slice(4):'';
-  $('vvend').innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');$('vvend').value=VENDS.includes(p.v)?p.v:VENDS.includes('MARCOS')?'MARCOS':VENDS[0]||'';
-  $('vfalta').value=n(p.falta);$('vtotal').value=n(p.total);$('von').checked=p.on!==false}
-function leerViaje(){const num=i=>{const t=$(i).value.trim().replace(/^(usd|u\$s|\$)\s*/i,'').replace(/,\d{1,2}$/,'');if(!t)return null;return /^\d+$|^\d{1,3}([. ]\d{3})+$/.test(t)?+t.replace(/\D/g,''):NaN};
-  const falta=num('vfalta'),total=num('vtotal');let m='';
-  if(falta===null)m='Escribí cuánto falta. Si ya llegó a la meta, poné 0.';else if(Number.isNaN(falta)||Number.isNaN(total))m='Escribí el monto solo con números, por ejemplo 90.000.';
-  else if(total!==null&&total<falta)m='La meta total no puede ser menor que lo que falta.';else if(!$('vvend').value)m='Elegí para quién es.';
-  $('vmsg').textContent=m;return m?null:{v:$('vvend').value,falta,total,on:$('von').checked}}
+const leerMonto=i=>{const t=$(i).value.trim().replace(/^(usd|u\$s|\$)\s*/i,'');if(!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$|^\d+\.\d{1,2}$/.test(t))return null;
+  const n=/^\d+\.\d{1,2}$/.test(t)?+t:+t.replace(/\./g,'').replace(',','.');return n>0&&n<1e9?n:null};
+let ventaId='',verTodas=false; // el id se mantiene si falla el envío, para no cargar dos veces la misma venta
+function viajeForm(){
+  const p=premio(),c=cuenta(p);if(!$('sfecha').value)$('sfecha').value=today();$('ssave').disabled=$('vver').disabled=!c;
+  if(!p)$('vconf').open=true;
+  $('vres').innerHTML=!VENTAS?'No se pudieron leer las ventas. Tocá "Guardado" arriba para reintentar.':!c?'Primero guardá la meta del premio.':(c.falta?`Faltan <b style="display:block;font-size:26px;line-height:1.3;color:var(--ink)">${usd(c.falta)}</b>`:'<b style="display:block;font-size:20px;color:var(--ok)">¡Meta alcanzada!</b>')+`${esc(c.v)} vendió ${usd(c.vendido)} de ${usd(c.meta)}`;
+  $('vresb').hidden=!c;if(c)$('vresb').firstChild.style.width=Math.min(100,c.vendido/c.meta*100)+'%';
+  const l=c?VENTAS.filter(x=>x.vendedor===c.v):[],ver=verTodas?l:l.slice(0,7);
+  $('slista').innerHTML=l.length?`<table class="tbl"><thead><tr><th>Día</th><th class="n">Venta</th><th></th></tr></thead><tbody>${ver.map(x=>`<tr><td>${esc(x.fecha.split('-').reverse().join('/'))}</td><td class="n">${usd(x.monto)}</td><td class="n"><button type="button" data-vdel="${esc(x.id)}" style="min-height:36px;padding:4px 10px;font-size:14px">Borrar</button></td></tr>`).join('')}</tbody></table>${l.length>ver.length?`<button type="button" id="smas">Ver las ${l.length} ventas</button>`:''}`:'';
+  if($('vform').dataset.dirty)return;
+  $('vvend').innerHTML=VENDS.map(v=>`<option>${esc(v)}</option>`).join('');$('vvend').value=p&&VENDS.includes(p.v)?p.v:VENDS.includes('MARCOS')?'MARCOS':VENDS[0]||'';
+  $('vmeta').value=p?usd(p.meta).slice(4):'';$('von').checked=!p||p.on!==false}
+async function guardarPremio(p){const valor=JSON.stringify(p);await api('ajustes?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{clave:'premio',valor}])});AJ.premio=valor}
+async function premioRenombrar(viejo,nuevo){try{await api('ventas?vendedor=eq.'+encodeURIComponent(viejo),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({vendedor:nuevo})});
+  const p=premio();if(p&&p.v===viejo)await guardarPremio({...p,v:nuevo})}catch(e){toast('El código cambió, pero no el del premio: '+e.message)}}
+$('sform').onsubmit=async e=>{e.preventDefault();const p=premio(),m=leerMonto('smonto'),fecha=$('sfecha').value,msg=t=>$('smsg').textContent=t;if(!p||!VENTAS)return;
+  if(!m){msg('Escribí el monto con números, por ejemplo 2.500 o 2.500,50.');return}if(fecha>today()){msg('El día de la venta no puede ser futuro.');return}
+  const b=$('ssave');b.disabled=true;ventaId=ventaId||Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const row={id:ventaId,vendedor:p.v,fecha,monto:m,usuario:SES&&SES.email};
+  try{await api('ventas?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
+    ventaId='';VENTAS=[row,...VENTAS.filter(x=>x.id!==row.id)].sort((a,b)=>b.fecha.localeCompare(a.fecha));RAW.ventas=VENTAS;$('smonto').value='';const c=cuenta(p);
+    msg('Cargada: '+usd(m)+'. '+(c.falta?'Ahora faltan '+usd(c.falta)+'.':'¡Llegó a la meta!'))}
+  catch(err){msg('No se pudo cargar: '+err.message)}viajeForm()};
+$('slista').onclick=async e=>{if(e.target.id==='smas'){verTodas=true;viajeForm();return}
+  const b=e.target.closest('[data-vdel]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='¿Borrar? Tocá de nuevo';setTimeout(()=>{b.dataset.sure='';b.textContent='Borrar'},4000);return}
+  b.disabled=true;try{await api('ventas?id=eq.'+encodeURIComponent(b.dataset.vdel),{method:'DELETE',headers:{Prefer:'return=minimal'}});VENTAS=VENTAS.filter(x=>x.id!==b.dataset.vdel);RAW.ventas=VENTAS;$('smsg').textContent='Venta borrada. El monto volvió a sumarse a lo que falta.'}
+  catch(err){$('smsg').textContent='No se pudo borrar: '+err.message}viajeForm()};
+$('vver').onclick=()=>{const c=cuenta(premio());if(c)verViaje(c)};
 $('vform').oninput=()=>{$('vform').dataset.dirty='1'};
-$('vver').onclick=()=>{const p=leerViaje();if(p)verViaje(p)};
-$('vform').onsubmit=async e=>{e.preventDefault();const p=leerViaje();if(!p)return;const b=$('vsave'),valor=JSON.stringify(p);b.disabled=true;
-  try{await api('ajustes?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{clave:'premio',valor}])});
-    AJ.premio=valor;delete $('vform').dataset.dirty;viajeForm();$('vmsg').textContent=p.on?'Guardado. '+p.v+' lo ve la próxima vez que abra la app.':'Guardado. El cartel queda apagado.'}
+$('vform').onsubmit=async e=>{e.preventDefault();const meta=leerMonto('vmeta'),v=$('vvend').value;if(!meta||!v){$('vmsg').textContent=v?'Escribí la meta con números, por ejemplo 90.000.':'Elegí para quién es.';return}
+  const b=$('vsave'),p={v,meta,on:$('von').checked};b.disabled=true;
+  try{await guardarPremio(p);delete $('vform').dataset.dirty;viajeForm();$('vmsg').textContent=p.on?'Guardado. '+v+' lo ve la próxima vez que abra la app.':'Guardado. El cartel queda apagado.'}
   catch(err){$('vmsg').textContent='No se pudo guardar: '+err.message}finally{b.disabled=false}};
 
 // ===== Administrador: nuevos vendedores y carga de routings desde Excel =====
@@ -1308,7 +1340,7 @@ function exportarAgencias(vend){const list=RAW.ags.filter(a=>vend==='*'||a.vend=
 $('xlsag').onclick=()=>exportarAgencias(VEND||'*');
 $('xgo').onclick=()=>exportarAgencias($('xvend').value);
 $('bkgo').onclick=async()=>{const b=$('bkgo');b.disabled=true;$('bkmsg').textContent='Leyendo la base…';
-  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes','visitas_historial','meses_organizados'],data={};
+  try{const T=['perfiles','dias','agencias','visitas','notas','partes','jornadas','ajustes','visitas_historial','meses_organizados','ventas'],data={};
     for(const t of T)data[t]=await all(t,t==='perfiles'?'email':t==='dias'?'orden':t==='ajustes'?'clave':t==='notas'?'creado':t==='visitas_historial'?'id,fecha_hora':t==='agencias'||t==='visitas'?'id':t==='meses_organizados'?'mes':'fecha').catch(e=>{if(e.auth)throw e;return []});
     const sheets=T.map(t=>{const l=data[t],H=[...new Set(l.flatMap(r=>Object.keys(r)))];return [t,H.length?[H,...l.map(r=>H.map(h=>{const v=r[h];return v!=null&&typeof v==='object'?JSON.stringify(v):v??''}))]:[]]});
     const ok=await libro(sheets,'respaldo-visitas-'+today());
